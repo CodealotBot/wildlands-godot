@@ -1,158 +1,458 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-    <title>Wildlands</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wildlands — First-Person Open World</title>
     <style>
-html, body, #canvas {
-    margin: 0;
-    padding: 0;
-    border: 0;
-}
-body {
-    color: white;
-    background-color: black;
-    overflow: hidden;
-    touch-action: none;
-}
-#canvas {
-    display: block;
-}
-#canvas:focus {
-    outline: none;
-}
-#status, #status-splash, #status-progress {
-    position: absolute;
-    left: 0;
-    right: 0;
-}
-#status, #status-splash {
-    top: 0;
-    bottom: 0;
-}
-#status {
-    background-color: #0a1e30;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    visibility: hidden;
-}
-#status-splash {
-    max-height: 100%;
-    max-width: 100%;
-    margin: auto;
-}
-#status-progress, #status-notice {
-    display: none;
-}
-#status-progress {
-    bottom: 10%;
-    width: 50%;
-    margin: 0 auto;
-}
-#status-notice {
-    background-color: #5b3943;
-    border-radius: 0.5rem;
-    border: 1px solid #9b3943;
-    color: #e0e0e0;
-    font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
-    line-height: 1.3;
-    margin: 0 2rem;
-    overflow: hidden;
-    padding: 1rem;
-    text-align: center;
-    z-index: 1;
-}
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        canvas { display: block; }
+        #crosshair {
+            position: absolute; top: 50%; left: 50%;
+            width: 20px; height: 20px; border: 2px solid rgba(255,255,255,0.7);
+            border-radius: 50%; transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+        #crosshair::after {
+            content: ''; position: absolute; top: 50%; left: 50%;
+            width: 4px; height: 4px; background: rgba(255,255,255,0.9);
+            border-radius: 50%; transform: translate(-50%, -50%);
+        }
+        #instructions {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            color: white; text-align: center;
+            background: rgba(0,0,0,0.7); padding: 30px; border-radius: 10px;
+            pointer-events: none; opacity: 1; transition: opacity 0.5s;
+            max-width: 500px;
+        }
+        #instructions h1 { margin: 0 0 10px 0; font-size: 2em; color: #4fc3f7; }
+        #instructions p { margin: 5px 0; opacity: 0.9; }
+        #instructions .key { display: inline-block; width: 24px; height: 24px; background: #555;
+            border-radius: 4px; line-height: 24px; text-align: center; margin: 0 4px;
+            font-weight: bold; color: white; font-size: 0.9em; }
+        #stats {
+            position: absolute; top: 10px; left: 10px;
+            color: white; font-family: monospace; font-size: 0.85em;
+            background: rgba(0,0,0,0.5); padding: 10px; border-radius: 4px;
+            pointer-events: none;
+        }
+        #loading {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #1a2a3a 0%, #0f172a 100%);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100; transition: opacity 0.5s;
+        }
+        #loading .spinner {
+            width: 50px; height: 50px; border: 4px solid rgba(79, 195, 247, 0.3);
+            border-top: 4px solid #4fc3f7; border-radius: 50%;
+            animation: spin 1s linear infinite; margin-bottom: 20px;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        #loading h2 { color: #4fc3f7; margin: 0 0 10px 0; }
+        #loading p { color: rgba(255,255,255,0.7); }
     </style>
 </head>
 <body>
-    <canvas id="canvas">
-        Your browser does not support the canvas tag.
-    </canvas>
-    <noscript>
-        Your browser does not support JavaScript.
-    </noscript>
-    <div id="status">
-        <img id="status-splash" src="" alt="">
-        <progress id="status-progress"></progress>
-        <div id="status-notice"></div>
+    <div id="loading">
+        <div class="spinner"></div>
+        <h2>Wildlands</h2>
+        <p>Generating terrain...</p>
     </div>
+    <div id="crosshair"></div>
+    <div id="instructions">
+        <h1>Wildlands</h1>
+        <p>Click to play</p>
+        <p><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> Move &nbsp; <span class="key">Shift</span> Sprint &nbsp; <span class="key">Space</span> Jump</p>
+        <p>Mouse to look around</p>
+    </div>
+    <div id="stats">FPS: 0 | Position: 0, 0, 0</div>
 
-    <script src="godot.js"></script>
-    <script>
-const GODOT_CONFIG = {
-    "title": "Wildlands",
-    "headInclude": "",
-    "executableName": "game.pck",
-    "startOnLoad": true,
-    "customLoadingBar": false,
-    "serviceWorker": false,
-    "ensureCrossOriginIsolationHeaders": false,
-    "svgCompatible": false
-};
-const GODOT_THREADS_ENABLED = false;
-const engine = new Engine(GODOT_CONFIG);
-
-(function () {
-    const statusOverlay = document.getElementById('status');
-    const statusProgress = document.getElementById('status-progress');
-    const statusNotice = document.getElementById('status-notice');
-
-    let initializing = true;
-
-    function setStatusMode(mode) {
-        if (statusMode === mode || !initializing) return;
-        if (mode === 'hidden') {
-            statusOverlay.remove();
-            initializing = false;
-            return;
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
         }
-        statusOverlay.style.visibility = 'visible';
-        statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
-        statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
-        statusMode = mode;
-    }
+    </script>
 
-    function setStatusNotice(text) {
-        while (statusNotice.lastChild) statusNotice.removeChild(statusNotice.lastChild);
-        text.split('\n').forEach(line => {
-            statusNotice.appendChild(document.createTextNode(line));
-            statusNotice.appendChild(document.createElement('br'));
-        });
-    }
+    <script type="module">
+        import * as THREE from 'three';
+        import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 
-    function displayFailureNotice(err) {
-        console.error(err);
-        if (err instanceof Error) setStatusNotice(err.message);
-        else if (typeof err === 'string') setStatusNotice(err);
-        else setStatusNotice('An unknown error occurred.');
-        setStatusMode('notice');
-        initializing = false;
-    }
+        // ------------------------------------------------------------
+        // Configuration
+        // ------------------------------------------------------------
+        const CONFIG = {
+            terrainSize: 100,
+            terrainScale: 6,
+            heightScale: 12,
+            viewDistance: 400,
+            treeCount: 40,
+            moveSpeed: 6,
+            sprintSpeed: 12,
+            jumpVelocity: 10,
+            gravity: 35,
+            playerHeight: 1.6,
+            playerRadius: 0.35
+        };
 
-    const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
-    if (missing.length !== 0) {
-        const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n' + missing.join('\n');
-        displayFailureNotice(missingMsg);
-    } else {
-        setStatusMode('progress');
-        engine.startGame({
-            'onProgress': function (current, total) {
-                if (current > 0 && total > 0) {
-                    statusProgress.value = current;
-                    statusProgress.max = total;
-                } else {
-                    statusProgress.removeAttribute('value');
-                    statusProgress.removeAttribute('max');
+        // ------------------------------------------------------------
+        // Simple 2D Noise
+        // ------------------------------------------------------------
+        function seedRandom(seed) {
+            let s = seed >>> 0;
+            return function() {
+                s = (s * 16807) % 2147483647;
+                return (s - 1) / 2147483646;
+            };
+        }
+
+        function smoothstep(t) { return t * t * (3 - 2 * t); }
+        function lerp(a, b, t) { return a + (b - a) * t; }
+
+        class SimpleNoise {
+            constructor(seed) {
+                this.rand = seedRandom(seed);
+                this.grid = {};
+                const size = 64;
+                for (let x = 0; x < size; x++) {
+                    for (let y = 0; y < size; y++) {
+                        this.grid[`${x},${y}`] = this.rand();
+                    }
                 }
-            },
-        }).then(() => {
-            setStatusMode('hidden');
-        }, displayFailureNotice);
-    }
-}());
+            }
+            get(x, y) {
+                const scale = 0.05;
+                const gx = Math.floor(x * scale);
+                const gy = Math.floor(y * scale);
+                const dx = (x * scale) - gx;
+                const dy = (y * scale) - gy;
+                const wrap = (v) => ((v % 64) + 64) % 64;
+                const g00 = this.grid[`${wrap(gx)},${wrap(gy)}`] || 0;
+                const g10 = this.grid[`${wrap(gx + 1)},${wrap(gy)}`] || 0;
+                const g01 = this.grid[`${wrap(gx)},${wrap(gy + 1)}`] || 0;
+                const g11 = this.grid[`${wrap(gx + 1)},${wrap(gy + 1)}`] || 0;
+                const wx = smoothstep(dx);
+                const wy = smoothstep(dy);
+                const a = lerp(g00, g10, wx);
+                const b = lerp(g01, g11, wx);
+                return lerp(a, b, wy);
+            }
+        }
+
+        const noise = new SimpleNoise(42);
+
+        // ------------------------------------------------------------
+        // Height function — mountains + rivers
+        // ------------------------------------------------------------
+        function getHeight(x, z) {
+            const n1 = noise.get(x * 3, z * 3) * 2 - 1;
+            const n2 = noise.get(x * 12, z * 12) * 2 - 1;
+            let h = n1 * CONFIG.heightScale * 0.7 + n2 * 2;
+
+            const half = CONFIG.terrainSize / 2;
+            const r1 = Math.sin(x * 0.05) * 3;
+            const riverA = Math.abs((z - half) - r1);
+            if (riverA < 2) h -= (2 - riverA) * 2;
+
+            const r2 = Math.cos(z * 0.05) * 2;
+            const riverB = Math.abs((x - half) + r2);
+            if (riverB < 1.5) h -= (1.5 - riverB) * 2.5;
+
+            return Math.max(h, 0);
+        }
+
+        // ------------------------------------------------------------
+        // Color by height
+        // ------------------------------------------------------------
+        function heightToColor(h) {
+            if (h < 0.3) return new THREE.Color(0.08, 0.30, 0.60);
+            if (h < 0.9) return new THREE.Color(0.20, 0.55, 0.35);
+            if (h < 2.5) return new THREE.Color(0.30, 0.65, 0.25);
+            if (h < 5.0) return new THREE.Color(0.45, 0.40, 0.30);
+            if (h < 9.0) return new THREE.Color(0.55, 0.55, 0.50);
+            return new THREE.Color(0.90, 0.90, 0.88);
+        }
+
+        // ------------------------------------------------------------
+        // Scene setup
+        // ------------------------------------------------------------
+        let scene, camera, renderer, controls, clock;
+        let playerBody, velocity = new THREE.Vector3(), canJump = false;
+        let terrainMesh, treeColliders = [];
+        let keys = { forward: false, backward: false, left: false, right: false, sprint: false };
+        let moveDirection = new THREE.Vector3();
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0.53, 0.81, 0.92);
+            scene.fog = new THREE.Fog(0.53, 0.81, 0.92, 30, CONFIG.viewDistance);
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, CONFIG.viewDistance);
+            camera.position.set(0, CONFIG.playerHeight + 1, 0);
+
+            // Lights
+            const ambient = new THREE.AmbientLight(0xffffff, 0.4);
+            scene.add(ambient);
+
+            const sun = new THREE.DirectionalLight(0xffffff, 1.1);
+            sun.position.set(15, 25, 15);
+            sun.castShadow = false;
+            scene.add(sun);
+
+            // ------------------------------------------------------------
+            // Terrain — PlaneGeometry with vertex displacement
+            // ------------------------------------------------------------
+            const gs = CONFIG.terrainSize;
+            const scale = CONFIG.terrainScale;
+            const geometry = new THREE.PlaneGeometry(gs * scale, gs * scale, gs, gs);
+            geometry.rotateX(-Math.PI / 2);
+
+            const positions = geometry.attributes.position.array;
+            const colorAttr = new THREE.BufferAttribute(new Float32Array((gs + 1) * (gs + 1) * 3), 3);
+
+            const half = gs / 2;
+            for (let x = 0; x <= gs; x++) {
+                for (let z = 0; z <= gs; z++) {
+                    const wx = (x - half) * scale;
+                    const wz = (z - half) * scale;
+                    const h = getHeight(wx, wz);
+                    positions[(x * (gs + 1) + z) * 3 + 1] = h;
+
+                    const c = heightToColor(h);
+                    const idx = (x * (gs + 1) + z) * 3;
+                    colorAttr.setXYZ(idx / 3, c.r, c.g, c.b);
+                }
+            }
+            geometry.setAttribute('color', colorAttr);
+            geometry.computeVertexNormals();
+
+            const material = new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.9,
+                metalness: 0.05
+            });
+            terrainMesh = new THREE.Mesh(geometry, material);
+            terrainMesh.receiveShadow = true;
+            scene.add(terrainMesh);
+
+            // ------------------------------------------------------------
+            // Trees
+            // ------------------------------------------------------------
+            const treeGroup = new THREE.Group();
+            scene.add(treeGroup);
+
+            const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3728, roughness: 0.9 });
+
+            const placed = [];
+            const minDist = 7;
+            const minPlayerDist = 14;
+
+            for (let i = 0; i < CONFIG.treeCount * 4; i++) {
+                if (placed.length >= CONFIG.treeCount) break;
+                const rx = (Math.random() - 0.5) * gs * scale;
+                const rz = (Math.random() - 0.5) * gs * scale;
+                const d2 = rx * rx + rz * rz;
+                if (d2 < minPlayerDist * minPlayerDist) continue;
+
+                let tooClose = false;
+                for (const p of placed) {
+                    const dx = rx - p.x, dz = rz - p.z;
+                    if (Math.sqrt(dx * dx + dz * dz) < minDist) { tooClose = true; break; }
+                }
+                if (tooClose) continue;
+
+                const h = getHeight(rx, rz);
+                if (h < 1.0) continue;
+
+                const type = Math.floor(Math.random() * 4);
+                const trunkH = [5, 4, 5, 5.5][type];
+                const trunkR = [0.28, 0.38, 0.22, 0.24][type];
+
+                const tree = new THREE.Group();
+
+                // Trunk
+                const trunkGeo = new THREE.CylinderGeometry(trunkR * 0.9, trunkR * 1.1, trunkH, 12);
+                const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+                trunk.position.y = trunkH / 2;
+                trunk.castShadow = true;
+                trunk.receiveShadow = true;
+                tree.add(trunk);
+
+                // Foliage
+                const foliageCount = type === 1 ? 3 : type === 3 ? 5 : 4;
+                for (let j = 0; j < foliageCount; j++) {
+                    const fScale = 1 - j * 0.22;
+                    const fGeo = new THREE.ConeGeometry(trunkR * 3.5 * fScale, trunkH * 0.55 * fScale, 12);
+                    const fMat = new THREE.MeshStandardMaterial({
+                        color: new THREE.Color(0.10 + j * 0.06, 0.28 + j * 0.08, 0.10 + j * 0.06),
+                        roughness: 0.95
+                    });
+                    const foliage = new THREE.Mesh(fGeo, fMat);
+                    foliage.position.y = trunkH * 0.5 + j * trunkH * 0.35;
+                    foliage.castShadow = true;
+                    tree.add(foliage);
+                }
+
+                tree.position.set(rx, h + trunkH / 2, rz);
+                const scaleVar = 0.85 + Math.random() * 0.3;
+                tree.scale.setScalar(scaleVar);
+
+                // Collision box
+                const box = new THREE.Box3().setFromObject(tree);
+                treeColliders.push({ box });
+
+                treeGroup.add(tree);
+                placed.push({ x: rx, z: rz });
+            }
+
+            // ------------------------------------------------------------
+            // Player body
+            // ------------------------------------------------------------
+            playerBody = new THREE.Object3D();
+            playerBody.position.set(0, CONFIG.playerHeight, 0);
+            scene.add(playerBody);
+
+            // ------------------------------------------------------------
+            // Controls
+            // ------------------------------------------------------------
+            controls = new PointerLockControls(camera, document.body);
+
+            const instructions = document.getElementById('instructions');
+            instructions.addEventListener('click', () => {
+                controls.lock();
+            });
+
+            controls.addEventListener('lock', () => {
+                instructions.style.opacity = '0';
+                setTimeout(() => instructions.style.display = 'none', 500);
+            });
+
+            controls.addEventListener('unlock', () => {
+                instructions.style.display = 'block';
+                instructions.style.opacity = '1';
+            });
+
+            // Keyboard
+            function onKeyDown(e) {
+                switch (e.code) {
+                    case 'KeyW': keys.forward = true; break;
+                    case 'KeyS': keys.backward = true; break;
+                    case 'KeyA': keys.left = true; break;
+                    case 'KeyD': keys.right = true; break;
+                    case 'ShiftLeft': case 'ShiftRight': keys.sprint = true; break;
+                    case 'Space': if (canJump) velocity.y = CONFIG.jumpVelocity; break;
+                }
+            }
+            function onKeyUp(e) {
+                switch (e.code) {
+                    case 'KeyW': keys.forward = false; break;
+                    case 'KeyS': keys.backward = false; break;
+                    case 'KeyA': keys.left = false; break;
+                    case 'KeyD': keys.right = false; break;
+                    case 'ShiftLeft': case 'ShiftRight': keys.sprint = false; break;
+                }
+            }
+            window.addEventListener('keydown', onKeyDown);
+            window.addEventListener('keyup', onKeyUp);
+
+            // Resize
+            window.addEventListener('resize', onWindowResize);
+
+            // Loading done
+            document.getElementById('loading').style.opacity = '0';
+            setTimeout(() => document.getElementById('loading').remove(), 500);
+
+            clock = new THREE.Clock();
+            animate();
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function checkTreeCollision(x, z) {
+            for (const c of treeColliders) {
+                if (x >= c.box.min.x && x <= c.box.max.x &&
+                    z >= c.box.min.z && z <= c.box.max.z) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        let frameCount = 0, lastTime = 0;
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const delta = clock.getDelta();
+            frameCount++;
+            const now = performance.now();
+            if (now - lastTime >= 1000) {
+                document.getElementById('stats').textContent =
+                    `FPS: ${frameCount} | Pos: ${camera.position.x.toFixed(1)}, ${camera.position.y.toFixed(1)}, ${camera.position.z.toFixed(1)}`;
+                frameCount = 0;
+                lastTime = now;
+            }
+
+            if (controls.isLocked) {
+                const speed = keys.sprint ? CONFIG.sprintSpeed : CONFIG.moveSpeed;
+
+                moveDirection.set(0, 0, 0);
+                if (keys.forward) moveDirection.z -= 1;
+                if (keys.backward) moveDirection.z += 1;
+                if (keys.left) moveDirection.x -= 1;
+                if (keys.right) moveDirection.x += 1;
+                moveDirection.normalize();
+
+                const camEuler = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+                camEuler.x = 0; camEuler.z = 0;
+                const camDir = new THREE.Vector3(0, 0, -1).applyEuler(camEuler).normalize();
+                const camRight = new THREE.Vector3(1, 0, 0).applyEuler(camEuler).normalize();
+
+                const moveX = camDir.x * moveDirection.z + camRight.x * moveDirection.x;
+                const moveZ = camDir.z * moveDirection.z + camRight.z * moveDirection.x;
+
+                const newX = playerBody.position.x + moveX * speed * delta;
+                const newZ = playerBody.position.z + moveZ * speed * delta;
+
+                const terrainH = getHeight(newX, newZ);
+                const treeHit = checkTreeCollision(newX, newZ);
+
+                if (!treeHit) {
+                    playerBody.position.x = newX;
+                    playerBody.position.z = newZ;
+                }
+
+                velocity.y -= CONFIG.gravity * delta;
+                let targetY = terrainH + CONFIG.playerHeight;
+
+                if (playerBody.position.y + velocity.y * delta > targetY) {
+                    playerBody.position.y = targetY;
+                    velocity.y = 0;
+                    canJump = true;
+                } else {
+                    playerBody.position.y += velocity.y * delta;
+                    canJump = false;
+                }
+
+                camera.position.copy(playerBody.position);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        init();
     </script>
 </body>
 </html>
