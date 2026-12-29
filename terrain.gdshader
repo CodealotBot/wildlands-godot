@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, depth_draw_alpha_prepass, shadows_enabled;
+render_mode cull_disabled;
 
 varying float height_v;
 

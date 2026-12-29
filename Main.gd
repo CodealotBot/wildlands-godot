@@ -53,14 +53,34 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.name = "Camera"
 	camera.position = Vector3(0, 1.6, 0)  # eye height
+	camera.fov = 75.0
 	player.add_child(camera)
 
-	# --- Directional light ---
+	# --- Directional light (sun) ---
 	var light = DirectionalLight3D.new()
 	light.name = "SunLight"
 	light.position = Vector3(15, 25, 15)
 	light.look_at(Vector3(0, 0, 0))
+	# Disable shadows for web compatibility
+	light.shadow_enabled = false
+	light.energy = 1.2
 	add_child(light)
+
+	# --- Ambient light (fill so nothing goes fully black) ---
+	var ambient = AmbientLight3D.new()
+	ambient.name = "AmbientLight"
+	ambient.energy = 0.5
+	add_child(ambient)
+
+	# --- WorldEnvironment (sky/background so it's not black) ---
+	var env = WorldEnvironment.new()
+	env.name = "Environment"
+	var env_res = Environment.new()
+	env_res.background_color = Color(0.53, 0.81, 0.92, 1.0)  # Sky blue
+	env_res.ambient_light_color = Color(0.6, 0.6, 0.6, 1.0)
+	env_res.ambient_light_energy = 0.4
+	env.environment = env_res
+	add_child(env)
 
 	# --- Simple floor collision ---
 	var floor = StaticBody3D.new()
