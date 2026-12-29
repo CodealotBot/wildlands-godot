@@ -39,10 +39,10 @@ var tree_types: Array = [
 ]
 
 # ----------------------------------------------------------------
-# Node references
+# Node references (from Main.tscn scene)
 # ----------------------------------------------------------------
-var player: CharacterBody3D
-var camera: Camera3D
+@onready var player: CharacterBody3D = get_node("Player")
+@onready var camera: Camera3D = get_node("Player/Camera3D")
 var velocity: Vector3 = Vector3.ZERO
 
 # ----------------------------------------------------------------
@@ -51,64 +51,6 @@ var velocity: Vector3 = Vector3.ZERO
 func _ready() -> void:
 	# Capture the mouse for first-person look
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
-
-	# --- Player (CharacterBody3D) ---
-	player = CharacterBody3D.new()
-	player.name = "Player"
-	player.position = Vector3(0, 8, 0)
-	add_child(player)
-
-	# Collision capsule for the player
-	var collision = CollisionShape3D.new()
-	var shape = CapsuleShape3D.new()
-	shape.radius = 0.35
-	shape.height = 1.7
-	collision.shape = shape
-	player.add_child(collision)
-
-	# --- Camera (first-person eye) ---
-	camera = Camera3D.new()
-	camera.name = "Camera"
-	camera.position = Vector3(0, 1.6, 0)  # eye height
-	camera.fov = 75.0
-	player.add_child(camera)
-
-	# --- Directional light (sun) ---
-	var light = DirectionalLight3D.new()
-	light.name = "SunLight"
-	light.position = Vector3(15, 25, 15)
-	light.look_at(Vector3(0, 0, 0))
-	# Disable shadows for web compatibility
-	light.shadow_enabled = false
-	light.energy = 1.2
-	add_child(light)
-
-	# --- Ambient light (fill so nothing goes fully black) ---
-	var ambient = AmbientLight3D.new()
-	ambient.name = "AmbientLight"
-	ambient.energy = 0.5
-	add_child(ambient)
-
-	# --- WorldEnvironment (sky/background so it's not black) ---
-	var env = WorldEnvironment.new()
-	env.name = "Environment"
-	var env_res = Environment.new()
-	env_res.background_color = Color(0.53, 0.81, 0.92, 1.0)  # Sky blue
-	env_res.ambient_light_color = Color(0.6, 0.6, 0.6, 1.0)
-	env_res.ambient_light_energy = 0.4
-	env.environment = env_res
-	add_child(env)
-
-	# --- Simple floor collision ---
-	var floor = StaticBody3D.new()
-	floor.name = "Floor"
-	var floor_col = CollisionShape3D.new()
-	var floor_shape = PlaneShape.new()
-	floor_shape.normal = Vector3.UP
-	floor_shape.d = 0.0
-	floor_col.shape = floor_shape
-	floor.add_child(floor_col)
-	add_child(floor)
 
 	# --- Generate procedural terrain ---
 	_generate_terrain()
@@ -241,7 +183,6 @@ func _scatter_trees() -> void:
 	var min_tree_dist: float = 6.0
 	var min_player_dist: float = 12.0
 	var placed: Array[Vector2] = []
-
 
 	for i in range(num_trees * 4):  # Try up to 4x to place all trees
 		if placed.size() >= num_trees:
