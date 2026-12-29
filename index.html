@@ -23,7 +23,7 @@
             transform: translate(-50%, -50%);
             color: white; text-align: center;
             background: rgba(0,0,0,0.7); padding: 30px; border-radius: 10px;
-            pointer-events: none; opacity: 1; transition: opacity 0.5s;
+            pointer-events: auto; opacity: 1; transition: opacity 0.5s;
             max-width: 500px;
         }
         #instructions h1 { margin: 0 0 10px 0; font-size: 2em; color: #4fc3f7; }
@@ -168,12 +168,12 @@
         // Color by height
         // ------------------------------------------------------------
         function heightToColor(h) {
-            if (h < 0.3) return new THREE.Color(0.08, 0.30, 0.60);
-            if (h < 0.9) return new THREE.Color(0.20, 0.55, 0.35);
-            if (h < 2.5) return new THREE.Color(0.30, 0.65, 0.25);
-            if (h < 5.0) return new THREE.Color(0.45, 0.40, 0.30);
-            if (h < 9.0) return new THREE.Color(0.55, 0.55, 0.50);
-            return new THREE.Color(0.90, 0.90, 0.88);
+            if (h < 0.3) return new THREE.Color(0.10, 0.35, 0.70);   // deep water - more blue
+            if (h < 0.9) return new THREE.Color(0.25, 0.60, 0.40);   // shallow/sand - more green
+            if (h < 2.5) return new THREE.Color(0.40, 0.75, 0.35);   // grass - brighter green
+            if (h < 5.0) return new THREE.Color(0.55, 0.45, 0.30);   // dirt - more brown
+            if (h < 9.0) return new THREE.Color(0.65, 0.65, 0.60);   // rock - lighter gray
+            return new THREE.Color(0.95, 0.95, 0.90);                // snow - brighter
         }
 
         // ------------------------------------------------------------
@@ -201,6 +201,11 @@
             sun.position.set(15, 25, 15);
             sun.castShadow = false;
             scene.add(sun);
+
+            // Grid helper for terrain visibility
+            const grid = new THREE.GridHelper(CONFIG.terrainSize * CONFIG.terrainScale, CONFIG.terrainSize, 0x444444, 0x888888);
+            grid.position.y = 0.05;
+            scene.add(grid);
 
             // ------------------------------------------------------------
             // Terrain — PlaneGeometry with vertex displacement
@@ -328,6 +333,11 @@
             controls.addEventListener('lock', () => {
                 instructions.style.opacity = '0';
                 setTimeout(() => instructions.style.display = 'none', 500);
+            });
+
+            // Fallback: click anywhere to lock pointer
+            document.body.addEventListener('click', () => {
+                if (!controls.isLocked) controls.lock();
             });
 
             controls.addEventListener('unlock', () => {
