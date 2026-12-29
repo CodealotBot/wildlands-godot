@@ -1,0 +1,10 @@
+# Spruce tree model - Sculta pipe dialect
+# Units: meters
+
+trunk = cyl(0.22, 6.0, segs=16, axis=z) | mat("spruce_bark", color=(0.30, 0.22, 0.16, 1.0), metallic=0.1, roughness=0.9)
+foliage_1 = cone(1.4, 0.4, 2.2, segs=16) | mat("spruce_foliage", color=(0.10, 0.28, 0.10, 1.0), metallic=0.0, roughness=0.95)
+foliage_2 = cone(1.2, 0.3, 2.2, segs=16) | mat("spruce_foliage", color=(0.10, 0.28, 0.10, 1.0), metallic=0.0, roughness=0.95)
+foliage_3 = cone(1.0, 0.2, 2.0, segs=16) | mat("spruce_foliage", color=(0.10, 0.28, 0.10, 1.0), metallic=0.0, roughness=0.95)
+foliage_4 = cone(0.8, 0.1, 1.8, segs=16) | mat("spruce_foliage", color=(0.10, 0.28, 0.10, 1.0), metallic=0.0, roughness=0.95)
+
+spruce = trunk | add(foliage_1, at=[0,0,4.8]) | add(foliage_2, at=[0,0,6.6]) | add(foliage_3, at=[0,0,8.4]) | add(foliage_4, at=[0,0,10.0])

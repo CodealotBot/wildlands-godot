@@ -1,0 +1,14 @@
+# Godot Engine
+.godot/
+
+# Generated / build artifacts
+*.translation
+*.vulkan.cache
+*.log
+
+# Godot UID files (regenerated on import)
+*.uid
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,8 @@
+# Oak tree model - Sculta pipe dialect
+# Units: meters
+
+trunk = cyl(0.35, 4.5, segs=16, axis=z) | mat("oak_bark", color=(0.40, 0.30, 0.22, 1.0), metallic=0.1, roughness=0.9)
+canopy_main = sphere(2.5, segs=20, rings=12) | mat("oak_leaves", color=(0.20, 0.45, 0.20, 1.0), metallic=0.0, roughness=0.95)
+canopy_top = sphere(1.8, segs=16, rings=10) | mat("oak_leaves", color=(0.20, 0.45, 0.20, 1.0), metallic=0.0, roughness=0.95)
+
+oak = trunk | add(canopy_main, at=[0,0,5.5]) | add(canopy_top, at=[0,0,8.2])
