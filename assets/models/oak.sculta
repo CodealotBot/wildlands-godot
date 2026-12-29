@@ -1,8 +1,15 @@
 # Oak tree model - Sculta pipe dialect
-# Units: meters
+# Units: meters - trunk connects to canopy
 
-trunk = cyl(0.35, 4.5, segs=16, axis=z) | mat("oak_bark", color=(0.40, 0.30, 0.22, 1.0), metallic=0.1, roughness=0.9)
-canopy_main = sphere(2.5, segs=20, rings=12) | mat("oak_leaves", color=(0.20, 0.45, 0.20, 1.0), metallic=0.0, roughness=0.95)
-canopy_top = sphere(1.8, segs=16, rings=10) | mat("oak_leaves", color=(0.20, 0.45, 0.20, 1.0), metallic=0.0, roughness=0.95)
+# Main trunk
+trunk = cyl(0.38, 4.0, segs=16, axis=z) | mat("oak_bark", color=(0.42, 0.32, 0.24, 1.0), metallic=0.1, roughness=0.9)
 
-oak = trunk | add(canopy_main, at=[0,0,5.5]) | add(canopy_top, at=[0,0,8.2])
+# Canopy spheres - start at y=2.5 (overlap with trunk top at y=2.0)
+canopy_main = sphere(2.6, segs=20, rings=12) | mat("oak_leaves", color=(0.18, 0.42, 0.18, 1.0), metallic=0.0, roughness=0.95)
+canopy_top = sphere(1.9, segs=16, rings=10) | mat("oak_leaves", color=(0.20, 0.46, 0.20, 1.0), metallic=0.0, roughness=0.95)
+canopy_side = sphere(1.4, segs=14, rings=8) | mat("oak_leaves", color=(0.22, 0.48, 0.22, 1.0), metallic=0.0, roughness=0.95)
+
+oak = trunk | add(canopy_main, at=[0,0,2.8])
+      | add(canopy_top, at=[0,0,5.2])
+      | add(canopy_side, at=[-1.6,0,3.2])
+      | add(canopy_side, at=[1.6,0,3.4])

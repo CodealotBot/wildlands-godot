@@ -1,10 +1,17 @@
 # Spruce tree model - Sculta pipe dialect
-# Units: meters
+# Units: meters - tall conifer, trunk connects to foliage
 
-trunk = cyl(0.22, 6.0, segs=16, axis=z) | mat("spruce_bark", color=(0.30, 0.22, 0.16, 1.0), metallic=0.1, roughness=0.9)
-foliage_1 = cone(1.4, 0.4, 2.2, segs=16) | mat("spruce_foliage", color=(0.10, 0.28, 0.10, 1.0), metallic=0.0, roughness=0.95)
-foliage_2 = cone(1.2, 0.3, 2.2, segs=16) | mat("spruce_foliage", color=(0.10, 0.28, 0.10, 1.0), metallic=0.0, roughness=0.95)
-foliage_3 = cone(1.0, 0.2, 2.0, segs=16) | mat("spruce_foliage", color=(0.10, 0.28, 0.10, 1.0), metallic=0.0, roughness=0.95)
-foliage_4 = cone(0.8, 0.1, 1.8, segs=16) | mat("spruce_foliage", color=(0.10, 0.28, 0.10, 1.0), metallic=0.0, roughness=0.95)
+trunk = cyl(0.24, 5.5, segs=16, axis=z) | mat("spruce_bark", color=(0.28, 0.20, 0.14, 1.0), metallic=0.08, roughness=0.92)
 
-spruce = trunk | add(foliage_1, at=[0,0,4.8]) | add(foliage_2, at=[0,0,6.6]) | add(foliage_3, at=[0,0,8.4]) | add(foliage_4, at=[0,0,10.0])
+# Foliage cones - start at y=2.0 (overlap with trunk top at y=2.75)
+foliage_1 = cone(1.5, 0.3, 2.4, segs=16) | mat("spruce_foliage", color=(0.08, 0.26, 0.08, 1.0), metallic=0.0, roughness=0.95)
+foliage_2 = cone(1.3, 0.2, 2.4, segs=16) | mat("spruce_foliage", color=(0.10, 0.30, 0.10, 1.0), metallic=0.0, roughness=0.95)
+foliage_3 = cone(1.1, 0.15, 2.2, segs=16) | mat("spruce_foliage", color=(0.12, 0.34, 0.12, 1.0), metallic=0.0, roughness=0.95)
+foliage_4 = cone(0.9, 0.1, 2.0, segs=16) | mat("spruce_foliage", color=(0.14, 0.38, 0.14, 1.0), metallic=0.0, roughness=0.95)
+foliage_5 = cone(0.7, 0.05, 1.8, segs=16) | mat("spruce_foliage", color=(0.16, 0.42, 0.16, 1.0), metallic=0.0, roughness=0.95)
+
+spruce = trunk | add(foliage_1, at=[0,0,2.2])
+       | add(foliage_2, at=[0,0,4.0])
+       | add(foliage_3, at=[0,0,5.6])
+       | add(foliage_4, at=[0,0,7.0])
+       | add(foliage_5, at=[0,0,8.2])

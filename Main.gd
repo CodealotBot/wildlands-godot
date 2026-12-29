@@ -19,7 +19,24 @@ var tree_pine = preload("res://assets/models/pine.glb")
 var tree_oak = preload("res://assets/models/oak.glb")
 var tree_birch = preload("res://assets/models/birch.glb")
 var tree_spruce = preload("res://assets/models/spruce.glb")
-var tree_types: Array = [tree_pine, tree_oak, tree_birch, tree_spruce]
+
+# Tree shader for procedural bark/foliage variation
+var tree_shader = preload("res://tree.gdshader")
+
+# Trunk height per tree type (for correct ground placement after Z-up->Y-up rotation)
+var trunk_heights: Dictionary = {
+	"pine": 5.0,
+	"oak": 4.0,
+	"birch": 5.0,
+	"spruce": 5.5,
+}
+
+var tree_types: Array = [
+	{"scene": tree_pine, "name": "pine", "trunk_height": 5.0},
+	{"scene": tree_oak, "name": "oak", "trunk_height": 4.0},
+	{"scene": tree_birch, "name": "birch", "trunk_height": 5.0},
+	{"scene": tree_spruce, "name": "spruce", "trunk_height": 5.5},
+]
 
 # ----------------------------------------------------------------
 # Node references
@@ -225,9 +242,6 @@ func _scatter_trees() -> void:
 	var min_player_dist: float = 12.0
 	var placed: Array[Vector2] = []
 
-	# Trunk base offset (Sculta models are Z-up, trunk centered at Z=0,
-	# so base is at Z=-half_height. After Z-up->Y-up rotation, offset up by half height.)
-	var trunk_half_height: float = 2.5
 
 	for i in range(num_trees * 4):  # Try up to 4x to place all trees
 		if placed.size() >= num_trees:
@@ -258,7 +272,10 @@ func _scatter_trees() -> void:
 			continue
 
 		# Pick random tree type
-		var tree_scene = tree_types[randi_range(0, tree_types.size() - 1)]
+		var tree_info = tree_types[randi_range(0, tree_types.size() - 1)]
+		var tree_scene = tree_info["scene"]
+		var tree_name = tree_info["name"]
+		var trunk_h = tree_info["trunk_height"]
 		var tree_instance = tree_scene.instantiate()
 		tree_instance.name = "Tree_%d" % i
 
@@ -269,8 +286,14 @@ func _scatter_trees() -> void:
 		# Rotate from Sculta's Z-up to Godot's Y-up
 		tree_instance.rotation = Vector3(-PI / 2.0, 0.0, 0.0)
 
-		# Position at terrain height (offset up so trunk base sits on ground)
-		tree_instance.position = Vector3(rx, h + trunk_half_height * scale_var, rz)
+		# Position at terrain height — trunk base sits on ground
+		# After Z-up->Y-up rotation, trunk base is at local y = -trunk_h/2
+		tree_instance.position = Vector3(rx, h + trunk_h / 2.0 * scale_var, rz)
+
+		# Apply procedural tree shader
+		var tree_mat = ShaderMaterial.new()
+		tree_mat.shader = tree_shader
+		tree_instance.material_override = tree_mat
 
 		# --- Collision body for the tree ---
 		var tree_body = StaticBody3D.new()
@@ -280,17 +303,17 @@ func _scatter_trees() -> void:
 		var trunk_col = CollisionShape3D.new()
 		var trunk_shape = CylinderShape3D.new()
 		trunk_shape.radius = 0.3 * scale_var
-		trunk_shape.height = 5.0 * scale_var
+		trunk_shape.height = trunk_h * scale_var
 		trunk_col.shape = trunk_shape
-		trunk_col.position = Vector3(0, trunk_half_height * scale_var, 0)
+		trunk_col.position = Vector3(0, trunk_h / 2.0 * scale_var, 0)
 		tree_body.add_child(trunk_col)
 
-		# Foliage collision (sphere)
+		# Foliage collision (sphere, positioned above trunk)
 		var foliage_col = CollisionShape3D.new()
 		var foliage_shape = SphereShape3D.new()
 		foliage_shape.radius = 1.6 * scale_var
 		foliage_col.shape = foliage_shape
-		foliage_col.position = Vector3(0, 6.5 * scale_var, 0)
+		foliage_col.position = Vector3(0, trunk_h / 2.0 * scale_var + 2.0 * scale_var, 0)
 		tree_body.add_child(foliage_col)
 
 		add_child(tree_instance)
@@ -314,16 +337,12 @@ func _get_height(noise: OpenSimplexNoise, x: float, z: float) -> float:
 	# --- Rivers: carve channels along curved lines ---
 	# River A: sinuous curve across the map
 	var half: float = terrain_size / 2.0
-	var river_a: float = _distance_to_curve(wx=x, wz=z,
-		a=Vector2(-half, -half), b=Vector2(half, half),
-		offset=4.0 * sin(x * 0.03))
+	var river_a: float = _distance_to_curve(x, z, Vector2(-half, -half), Vector2(half, half), 4.0 * sin(x * 0.03))
 	if river_a < 2.5:
 		h -= (2.5 - river_a) * 1.8
 
 	# River B: crossing curve
-	var river_b: float = _distance_to_curve(wx=x, wz=z,
-		a=Vector2(-half, half), b=Vector2(half, -half),
-		offset=3.0 * cos(z * 0.04))
+	var river_b: float = _distance_to_curve(x, z, Vector2(-half, half), Vector2(half, -half), 3.0 * cos(z * 0.04))
 	if river_b < 2.0:
 		h -= (2.0 - river_b) * 1.6
 
