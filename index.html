@@ -157,10 +157,10 @@
         // CONFIGURATION — all tunable values in one place
         // ============================================================================
         const CONFIG = {
-            // Terrain — larger, smoother mountains
+            // Terrain — larger, hillier mountains
             terrainSize: 256,      // quads per side (~2048x2048 world)
             terrainScale: 8,       // world units per quad
-            heightScale: 20,       // vertical multiplier
+            heightScale: 32,       // vertical multiplier (increased for bigger hills)
             viewDistance: 1200,
             fogColor: 0x87ceeb,
             // Player
@@ -171,7 +171,7 @@
             playerHeight: 1.7,
             playerRadius: 0.34,
             // Trees
-            treeCount: 60,
+            treeCount: 120,
             treeMinDist: 10,
             treeMinPlayerDist: 20,
             // Clouds
@@ -264,11 +264,15 @@
         }
 
         // ============================================================================
-        // Terrain height — layered noise + carved rivers, smoother mountains
+        // Terrain height — layered noise + carved rivers, larger-scale hills
         // ============================================================================
         function getHeight(x, z) {
             const n = fbm(x, z, 5);
             let h = n * CONFIG.heightScale * 0.8;
+
+            // Large-scale hills — second noise layer at much lower frequency
+            const hills = NOISE.get(x * 0.02, z * 0.02) * 2 - 1;
+            h += hills * 8.0;
 
             const n2 = NOISE.get(x * 0.15, z * 0.15) * 2 - 1;
             h += n2 * 2.0;
@@ -304,7 +308,7 @@
         // Globals
         // ============================================================================
         let scene, camera, renderer, controls, clock;
-        let playerPos = new THREE.Vector3(0, CONFIG.playerHeight + 20, 0); // start high so we can verify landing
+        let playerPos = new THREE.Vector3(0, CONFIG.playerHeight + 20, 0); // will be set to land in init()
         let velocity = new THREE.Vector3();
         let canJump = false;
         let keys = { forward: false, backward: false, left: false, right: false, sprint: false };
@@ -448,10 +452,39 @@
             scene.add(grid);
 
             // ========================================================================
-            // Debug: log starting terrain height at player spawn
+            // Find a land spawn position near center (not in water)
             // ========================================================================
-            const startTerrainH = getHeight(playerPos.x, playerPos.z);
-            DEBUG.log(`Spawn at (0, ${playerPos.y.toFixed(1)}, 0), terrain below = ${startTerrainH.toFixed(1)}, targetY = ${(startTerrainH + CONFIG.playerHeight).toFixed(1)}`, 'info');
+            let spawnX = 0, spawnZ = 0, spawnH = 0;
+            let foundLand = false;
+            for (let radius = 5; radius < 300 && !foundLand; radius += 5) {
+                const angle = (radius / 300) * Math.PI * 4; // spiral outward
+                const testX = Math.cos(angle) * radius;
+                const testZ = Math.sin(angle) * radius;
+                const testH = getHeight(testX, testZ);
+                if (testH > 1.5) { // clearly on land
+                    spawnX = testX;
+                    spawnZ = testZ;
+                    spawnH = testH;
+                    foundLand = true;
+                }
+            }
+            if (!foundLand) {
+                // fallback: search grid for any land
+                for (let x = -gs/2; x <= gs/2 && !foundLand; x += 10) {
+                    for (let z = -gs/2; z <= gs/2 && !foundLand; z += 10) {
+                        const h = getHeight(x * scale, z * scale);
+                        if (h > 1.5) {
+                            spawnX = x * scale;
+                            spawnZ = z * scale;
+                            spawnH = h;
+                            foundLand = true;
+                        }
+                    }
+                }
+            }
+            playerPos.set(spawnX, spawnH + CONFIG.playerHeight + 5, spawnZ);
+            camera.position.copy(playerPos);
+            DEBUG.log(`Spawn on land at (${spawnX.toFixed(0)}, ${spawnH.toFixed(1)}, ${spawnZ.toFixed(0)}), height=${spawnH.toFixed(1)}`, 'info');
 
             // ========================================================================
             // Load Sculta GLTF tree (realistic oak)
@@ -513,7 +546,11 @@
                 if (gltfTreeReady && i % 5 === 0) {
                     tree = gltfTreeScene.clone();
                     tree.scale.setScalar(0.6 + Math.random() * 0.3);
-                    tree.position.set(rx, h + 1.0, rz);
+                    // Compute base offset so tree sits on ground (Sculta is Z-up, GLTF pivot may not be at base)
+                    tree.updateMatrixWorld();
+                    const tBox = new THREE.Box3().setFromObject(tree);
+                    const baseOffset = -tBox.min.y * tree.scale.y;
+                    tree.position.set(rx, h + baseOffset, rz);
                     tree.updateMatrixWorld();
                 } else {
                     tree = buildProceduralTree(type, rx, rz, h);
@@ -656,8 +693,8 @@
                 const speed = keys.sprint ? CONFIG.sprintSpeed : CONFIG.moveSpeed;
 
                 moveDir.set(0, 0, 0);
-                if (keys.forward) moveDir.z -= 1;
-                if (keys.backward) moveDir.z += 1;
+                if (keys.forward) moveDir.z += 1;
+                if (keys.backward) moveDir.z -= 1;
                 if (keys.left) moveDir.x -= 1;
                 if (keys.right) moveDir.x += 1;
                 if (moveDir.lengthSq() > 0) moveDir.normalize();
