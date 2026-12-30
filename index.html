@@ -5,68 +5,123 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Wildlands — First-Person Open World</title>
     <style>
-        body { margin: 0; overflow: hidden; background: #000; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-        canvas { display: block; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            overflow: hidden;
+            background: #0f172a;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none;
+        }
+        canvas { display: block; width: 100vw; height: 100vh; }
+
+        /* Crosshair */
         #crosshair {
             position: absolute; top: 50%; left: 50%;
-            width: 20px; height: 20px; border: 2px solid rgba(255,255,255,0.7);
-            border-radius: 50%; transform: translate(-50%, -50%);
+            width: 24px; height: 24px;
+            border: 2px solid rgba(255, 255, 255, 0.8);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
             pointer-events: none;
         }
         #crosshair::after {
             content: ''; position: absolute; top: 50%; left: 50%;
-            width: 4px; height: 4px; background: rgba(255,255,255,0.9);
+            width: 6px; height: 6px; background: #ffffff;
             border-radius: 50%; transform: translate(-50%, -50%);
         }
-        #instructions {
-            position: absolute; top: 50%; left: 50%;
-            transform: translate(-50%, -50%);
-            color: white; text-align: center;
-            background: rgba(0,0,0,0.7); padding: 30px; border-radius: 10px;
-            pointer-events: auto; opacity: 1; transition: opacity 0.5s;
-            max-width: 500px;
+
+        /* Start overlay — covers screen until user starts */
+        #overlay {
+            position: absolute; top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            z-index: 50; cursor: pointer;
+            transition: opacity 0.3s ease;
         }
-        #instructions h1 { margin: 0 0 10px 0; font-size: 2em; color: #4fc3f7; }
-        #instructions p { margin: 5px 0; opacity: 0.9; }
-        #instructions .key { display: inline-block; width: 24px; height: 24px; background: #555;
-            border-radius: 4px; line-height: 24px; text-align: center; margin: 0 4px;
-            font-weight: bold; color: white; font-size: 0.9em; }
-        #stats {
+        #overlay.hidden { opacity: 0; pointer-events: none; }
+
+        #overlay h1 {
+            color: #4fc3f7; font-size: 3rem; margin-bottom: 0.5rem;
+            text-shadow: 0 2px 8px rgba(0,0,0,0.5);
+        }
+        #overlay p {
+            color: #e2e8f0; font-size: 1.15rem; margin-bottom: 0.25rem;
+        }
+        #overlay .keys {
+            margin: 1rem 0; font-size: 1rem;
+        }
+        #overlay .key {
+            display: inline-block; width: 34px; height: 34px;
+            background: #334155; border: 2px solid #64748b;
+            border-radius: 6px; line-height: 30px; text-align: center;
+            margin: 0 5px; font-weight: bold; color: #f1f5f9;
+        }
+        #overlay .hint {
+            margin-top: 1.5rem; color: #94a3b8; font-size: 0.95rem;
+        }
+
+        /* HUD — hidden until game starts */
+        #hud {
             position: absolute; top: 10px; left: 10px;
-            color: white; font-family: monospace; font-size: 0.85em;
-            background: rgba(0,0,0,0.5); padding: 10px; border-radius: 4px;
+            color: #e2e8f0; font-family: monospace; font-size: 0.85rem;
+            background: rgba(15, 23, 42, 0.75); padding: 10px 14px;
+            border-radius: 8px; border: 1px solid rgba(255,255,255,0.12);
             pointer-events: none;
         }
+        #hud.hidden { display: none; }
+
+        /* Unobtrusive controls hint */
+        #controls-hint {
+            position: absolute; bottom: 20px; left: 50%;
+            transform: translateX(-50%);
+            color: #94a3b8; font-size: 0.8rem;
+            background: rgba(15, 23, 42, 0.6); padding: 8px 14px;
+            border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);
+            pointer-events: none;
+        }
+        #controls-hint.hidden { display: none; }
+
+        /* Loading */
         #loading {
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-            background: linear-gradient(135deg, #1a2a3a 0%, #0f172a 100%);
-            display: flex; flex-direction: column; align-items: center; justify-content: center;
-            z-index: 100; transition: opacity 0.5s;
+            position: absolute; top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            z-index: 100;
         }
         #loading .spinner {
-            width: 50px; height: 50px; border: 4px solid rgba(79, 195, 247, 0.3);
+            width: 48px; height: 48px; border: 4px solid rgba(79, 195, 247, 0.25);
             border-top: 4px solid #4fc3f7; border-radius: 50%;
-            animation: spin 1s linear infinite; margin-bottom: 20px;
+            animation: spin 1s linear infinite; margin-bottom: 16px;
         }
-        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-        #loading h2 { color: #4fc3f7; margin: 0 0 10px 0; }
-        #loading p { color: rgba(255,255,255,0.7); }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        #loading h2 { color: #4fc3f7; margin-bottom: 8px; }
+        #loading p { color: #94a3b8; }
     </style>
 </head>
 <body>
     <div id="loading">
         <div class="spinner"></div>
         <h2>Wildlands</h2>
-        <p>Generating terrain...</p>
+        <p>Building world...</p>
     </div>
-    <div id="crosshair"></div>
-    <div id="instructions">
+
+    <div id="overlay">
         <h1>Wildlands</h1>
-        <p>Click to play</p>
-        <p><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> Move &nbsp; <span class="key">Shift</span> Sprint &nbsp; <span class="key">Space</span> Jump</p>
-        <p>Mouse to look around</p>
+        <p>Click to enter the world</p>
+        <div class="keys">
+            <span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> Move
+            &nbsp;<span class="key">Shift</span> Sprint
+            &nbsp;<span class="key">Space</span> Jump
+        </div>
+        <p class="hint">Mouse to look around • Escape to pause</p>
     </div>
-    <div id="stats">FPS: 0 | Position: 0, 0, 0</div>
+
+    <div id="hud">FPS: 0 | Pos: 0, 0, 0</div>
+    <div id="controls-hint">WASD Move &nbsp; Shift Sprint &nbsp; Space Jump &nbsp; Mouse Look &nbsp; Esc Pause</div>
+    <div id="crosshair"></div>
 
     <script type="importmap">
         {
@@ -81,29 +136,35 @@
         import * as THREE from 'three';
         import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 
-        // ------------------------------------------------------------
-        // Configuration
-        // ------------------------------------------------------------
+        // ============================================================================
+        // CONFIGURATION — all tunable values in one place
+        // ============================================================================
         const CONFIG = {
-            terrainSize: 100,
-            terrainScale: 6,
-            heightScale: 12,
-            viewDistance: 400,
-            treeCount: 40,
-            moveSpeed: 6,
-            sprintSpeed: 12,
-            jumpVelocity: 10,
-            gravity: 35,
-            playerHeight: 1.6,
-            playerRadius: 0.35
+            // Terrain
+            terrainSize: 128,      // quads per side (129x129 vertices)
+            terrainScale: 7,       // world units per quad (~900x900 world)
+            heightScale: 13,       // vertical multiplier
+            viewDistance: 700,
+            fogColor: 0x87ceeb,
+            // Player
+            moveSpeed: 6.5,
+            sprintSpeed: 13,
+            jumpVelocity: 9.5,
+            gravity: 36,
+            playerHeight: 1.7,
+            playerRadius: 0.34,
+            // Trees
+            treeCount: 45,
+            treeMinDist: 8,
+            treeMinPlayerDist: 16,
         };
 
-        // ------------------------------------------------------------
-        // Simple 2D Noise
-        // ------------------------------------------------------------
+        // ============================================================================
+        // Simple 2D Value Noise (deterministic, no external deps)
+        // ============================================================================
         function seedRandom(seed) {
             let s = seed >>> 0;
-            return function() {
+            return function () {
                 s = (s * 16807) % 2147483647;
                 return (s - 1) / 2147483646;
             };
@@ -115,25 +176,22 @@
         class SimpleNoise {
             constructor(seed) {
                 this.rand = seedRandom(seed);
-                this.grid = {};
-                const size = 64;
-                for (let x = 0; x < size; x++) {
-                    for (let y = 0; y < size; y++) {
-                        this.grid[`${x},${y}`] = this.rand();
-                    }
-                }
+                this.size = 64;
+                this.grid = new Float32Array(this.size * this.size);
+                for (let i = 0; i < this.grid.length; i++) this.grid[i] = this.rand();
             }
+            wrap(v) { return ((v % this.size) + this.size) % this.size; }
+            idx(x, y) { return this.wrap(y) * this.size + this.wrap(x); }
             get(x, y) {
-                const scale = 0.05;
+                const scale = 0.04;
                 const gx = Math.floor(x * scale);
                 const gy = Math.floor(y * scale);
                 const dx = (x * scale) - gx;
                 const dy = (y * scale) - gy;
-                const wrap = (v) => ((v % 64) + 64) % 64;
-                const g00 = this.grid[`${wrap(gx)},${wrap(gy)}`] || 0;
-                const g10 = this.grid[`${wrap(gx + 1)},${wrap(gy)}`] || 0;
-                const g01 = this.grid[`${wrap(gx)},${wrap(gy + 1)}`] || 0;
-                const g11 = this.grid[`${wrap(gx + 1)},${wrap(gy + 1)}`] || 0;
+                const g00 = this.grid[this.idx(gx, gy)];
+                const g10 = this.grid[this.idx(gx + 1, gy)];
+                const g01 = this.grid[this.idx(gx, gy + 1)];
+                const g11 = this.grid[this.idx(gx + 1, gy + 1)];
                 const wx = smoothstep(dx);
                 const wy = smoothstep(dy);
                 const a = lerp(g00, g10, wx);
@@ -142,81 +200,108 @@
             }
         }
 
-        const noise = new SimpleNoise(42);
+        const NOISE = new SimpleNoise(42);
 
-        // ------------------------------------------------------------
-        // Height function — mountains + rivers
-        // ------------------------------------------------------------
+        // ============================================================================
+        // Terrain height — layered noise + carved rivers
+        // ============================================================================
         function getHeight(x, z) {
-            const n1 = noise.get(x * 3, z * 3) * 2 - 1;
-            const n2 = noise.get(x * 12, z * 12) * 2 - 1;
-            let h = n1 * CONFIG.heightScale * 0.7 + n2 * 2;
+            const n1 = NOISE.get(x * 3, z * 3) * 2 - 1;
+            const n2 = NOISE.get(x * 12, z * 12) * 2 - 1;
+            let h = n1 * CONFIG.heightScale * 0.6 + n2 * 2.5;
 
             const half = CONFIG.terrainSize / 2;
-            const r1 = Math.sin(x * 0.05) * 3;
-            const riverA = Math.abs((z - half) - r1);
-            if (riverA < 2) h -= (2 - riverA) * 2;
+            const scale = CONFIG.terrainScale;
+            const wx = x / scale;   // world-space x (matches vertex positions)
+            const wz = z / scale;   // world-space z
 
-            const r2 = Math.cos(z * 0.05) * 2;
-            const riverB = Math.abs((x - half) + r2);
-            if (riverB < 1.5) h -= (1.5 - riverB) * 2.5;
+            // River A — sinuous curve across the map
+            const riverA = Math.abs((wz - half) - Math.sin(wx * 0.08) * 4);
+            if (riverA < 2.2) h -= (2.2 - riverA) * 2.5;
+
+            // River B — crossing curve
+            const riverB = Math.abs((wx - half) + Math.cos(wz * 0.08) * 3);
+            if (riverB < 1.8) h -= (1.8 - riverB) * 3;
 
             return Math.max(h, 0);
         }
 
-        // ------------------------------------------------------------
-        // Color by height
-        // ------------------------------------------------------------
+        // ============================================================================
+        // Terrain color by height — vibrant, designed to show through lighting
+        // ============================================================================
         function heightToColor(h) {
-            if (h < 0.3) return new THREE.Color(0.10, 0.35, 0.70);   // deep water - more blue
-            if (h < 0.9) return new THREE.Color(0.25, 0.60, 0.40);   // shallow/sand - more green
-            if (h < 2.5) return new THREE.Color(0.40, 0.75, 0.35);   // grass - brighter green
-            if (h < 5.0) return new THREE.Color(0.55, 0.45, 0.30);   // dirt - more brown
-            if (h < 9.0) return new THREE.Color(0.65, 0.65, 0.60);   // rock - lighter gray
-            return new THREE.Color(0.95, 0.95, 0.90);                // snow - brighter
+            if (h < 0.4)  return new THREE.Color(0x0e2a8c); // deep water
+            if (h < 1.0)  return new THREE.Color(0x2563eb); // shallow water
+            if (h < 1.6)  return new THREE.Color(0xfcd34d); // sand
+            if (h < 2.6)  return new THREE.Color(0x16a34a); // grass
+            if (h < 4.5)  return new THREE.Color(0x92400e); // dirt
+            if (h < 8.0)  return new THREE.Color(0x4b5563); // rock
+            return new THREE.Color(0xffffff);                // snow
         }
 
-        // ------------------------------------------------------------
-        // Scene setup
-        // ------------------------------------------------------------
+        // ============================================================================
+        // Globals
+        // ============================================================================
         let scene, camera, renderer, controls, clock;
-        let playerBody, velocity = new THREE.Vector3(), canJump = false;
-        let terrainMesh, treeColliders = [];
+        let playerPos = new THREE.Vector3(0, CONFIG.playerHeight + 3, 0);
+        let velocity = new THREE.Vector3();
+        let canJump = false;
         let keys = { forward: false, backward: false, left: false, right: false, sprint: false };
-        let moveDirection = new THREE.Vector3();
+        let moveDir = new THREE.Vector3();
+        let treeBoxes = []; // array of { min: Vector2, max: Vector2, mesh: Object3D }
+        let terrainMesh;
 
+        // ============================================================================
+        // Circle-vs-AABB collision: returns true if circle (cx, cz) radius r hits box
+        // ============================================================================
+        function circleHitsBox(cx, cz, r, box) {
+            // Clamp circle center to box extents
+            const closestX = Math.max(box.min.x, Math.min(cx, box.max.x));
+            const closestZ = Math.max(box.min.z, Math.min(cz, box.max.z));
+            const dx = cx - closestX;
+            const dz = cz - closestZ;
+            return dx * dx + dz * dz <= r * r;
+        }
+
+        function checkTreeCollision(cx, cz, r) {
+            for (const c of treeBoxes) {
+                if (circleHitsBox(cx, cz, r, c.box)) return true;
+            }
+            return false;
+        }
+
+        // ============================================================================
+        // Init
+        // ============================================================================
         function init() {
+            // Scene
             scene = new THREE.Scene();
-            scene.background = new THREE.Color(0.53, 0.81, 0.92);
-            scene.fog = new THREE.Fog(0.53, 0.81, 0.92, 30, CONFIG.viewDistance);
+            scene.background = new THREE.Color(CONFIG.fogColor);
+            scene.fog = new THREE.Fog(CONFIG.fogColor, 60, CONFIG.viewDistance);
 
+            // Camera
             camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, CONFIG.viewDistance);
-            camera.position.set(0, CONFIG.playerHeight + 1, 0);
+            camera.position.copy(playerPos);
 
-            // Lights
-            const ambient = new THREE.AmbientLight(0xffffff, 0.4);
+            // Lights — tuned so vertex colors remain vivid
+            const ambient = new THREE.AmbientLight(0xffffff, 0.55);
             scene.add(ambient);
 
-            const sun = new THREE.DirectionalLight(0xffffff, 1.1);
-            sun.position.set(15, 25, 15);
+            const sun = new THREE.DirectionalLight(0xffffff, 0.85);
+            sun.position.set(40, 60, 25);
             sun.castShadow = false;
             scene.add(sun);
 
-            // Grid helper for terrain visibility
-            const grid = new THREE.GridHelper(CONFIG.terrainSize * CONFIG.terrainScale, CONFIG.terrainSize, 0x444444, 0x888888);
-            grid.position.y = 0.05;
-            scene.add(grid);
-
-            // ------------------------------------------------------------
-            // Terrain — PlaneGeometry with vertex displacement
-            // ------------------------------------------------------------
+            // ========================================================================
+            // Terrain — PlaneGeometry with vertex displacement + vertex colors
+            // ========================================================================
             const gs = CONFIG.terrainSize;
             const scale = CONFIG.terrainScale;
             const geometry = new THREE.PlaneGeometry(gs * scale, gs * scale, gs, gs);
             geometry.rotateX(-Math.PI / 2);
 
-            const positions = geometry.attributes.position.array;
-            const colorAttr = new THREE.BufferAttribute(new Float32Array((gs + 1) * (gs + 1) * 3), 3);
+            const posAttr = geometry.attributes.position;
+            const colorArray = new Float32Array((gs + 1) * (gs + 1) * 3);
 
             const half = gs / 2;
             for (let x = 0; x <= gs; x++) {
@@ -224,39 +309,47 @@
                     const wx = (x - half) * scale;
                     const wz = (z - half) * scale;
                     const h = getHeight(wx, wz);
-                    positions[(x * (gs + 1) + z) * 3 + 1] = h;
+                    posAttr.setY(x * (gs + 1) + z, h);
 
                     const c = heightToColor(h);
                     const idx = (x * (gs + 1) + z) * 3;
-                    colorAttr.setXYZ(idx / 3, c.r, c.g, c.b);
+                    colorArray[idx] = c.r;
+                    colorArray[idx + 1] = c.g;
+                    colorArray[idx + 2] = c.b;
                 }
             }
-            geometry.setAttribute('color', colorAttr);
+            geometry.setAttribute('color', new THREE.BufferAttribute(colorArray, 3));
             geometry.computeVertexNormals();
 
             const material = new THREE.MeshStandardMaterial({
                 vertexColors: true,
-                roughness: 0.9,
-                metalness: 0.05
+                roughness: 0.8,
+                metalness: 0.0,
             });
             terrainMesh = new THREE.Mesh(geometry, material);
             terrainMesh.receiveShadow = true;
             scene.add(terrainMesh);
 
-            // ------------------------------------------------------------
-            // Trees
-            // ------------------------------------------------------------
+            // Grid helper for terrain reference (subtle)
+            const grid = new THREE.GridHelper(gs * scale, gs, 0x3a4a5a, 0x1a252f);
+            grid.position.y = 0.02;
+            scene.add(grid);
+
+            // ========================================================================
+            // Trees — with proper collision boxes (X/Z plane, player-radius aware)
+            // ========================================================================
             const treeGroup = new THREE.Group();
             scene.add(treeGroup);
 
-            const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3728, roughness: 0.9 });
+            const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3e2723, roughness: 0.9 });
 
             const placed = [];
-            const minDist = 7;
-            const minPlayerDist = 14;
+            const minDist = CONFIG.treeMinDist;
+            const minPlayerDist = CONFIG.treeMinPlayerDist;
 
             for (let i = 0; i < CONFIG.treeCount * 4; i++) {
                 if (placed.length >= CONFIG.treeCount) break;
+
                 const rx = (Math.random() - 0.5) * gs * scale;
                 const rz = (Math.random() - 0.5) * gs * scale;
                 const d2 = rx * rx + rz * rz;
@@ -270,7 +363,7 @@
                 if (tooClose) continue;
 
                 const h = getHeight(rx, rz);
-                if (h < 1.0) continue;
+                if (h < 1.2) continue; // don't place in water
 
                 const type = Math.floor(Math.random() * 4);
                 const trunkH = [5, 4, 5, 5.5][type];
@@ -286,17 +379,17 @@
                 trunk.receiveShadow = true;
                 tree.add(trunk);
 
-                // Foliage
+                // Foliage layers
                 const foliageCount = type === 1 ? 3 : type === 3 ? 5 : 4;
                 for (let j = 0; j < foliageCount; j++) {
                     const fScale = 1 - j * 0.22;
                     const fGeo = new THREE.ConeGeometry(trunkR * 3.5 * fScale, trunkH * 0.55 * fScale, 12);
                     const fMat = new THREE.MeshStandardMaterial({
-                        color: new THREE.Color(0.10 + j * 0.06, 0.28 + j * 0.08, 0.10 + j * 0.06),
-                        roughness: 0.95
+                        color: new THREE.Color(0.10 + j * 0.06, 0.30 + j * 0.08, 0.10 + j * 0.06),
+                        roughness: 0.95,
                     });
                     const foliage = new THREE.Mesh(fGeo, fMat);
-                    foliage.position.y = trunkH * 0.5 + j * trunkH * 0.35;
+                    foliage.position.y = trunkH * 0.55 + j * trunkH * 0.32;
                     foliage.castShadow = true;
                     tree.add(foliage);
                 }
@@ -304,45 +397,45 @@
                 tree.position.set(rx, h + trunkH / 2, rz);
                 const scaleVar = 0.85 + Math.random() * 0.3;
                 tree.scale.setScalar(scaleVar);
+                tree.updateMatrixWorld(); // ensure world matrix is current for box calc
 
-                // Collision box
+                // Collision box in X/Z plane — slightly inset from visual for forgiving play
                 const box = new THREE.Box3().setFromObject(tree);
-                treeColliders.push({ box });
+                box.expandByScalar(-0.12);
+                treeBoxes.push({
+                    box: new THREE.Box2(box.min, box.max), // X/Z only
+                    mesh: tree,
+                });
 
                 treeGroup.add(tree);
                 placed.push({ x: rx, z: rz });
             }
 
-            // ------------------------------------------------------------
-            // Player body
-            // ------------------------------------------------------------
-            playerBody = new THREE.Object3D();
-            playerBody.position.set(0, CONFIG.playerHeight, 0);
-            scene.add(playerBody);
-
-            // ------------------------------------------------------------
-            // Controls
-            // ------------------------------------------------------------
+            // ========================================================================
+            // Controls — Pointer Lock
+            // ========================================================================
             controls = new PointerLockControls(camera, document.body);
 
-            const instructions = document.getElementById('instructions');
-            instructions.addEventListener('click', () => {
-                controls.lock();
-            });
+            const overlay = document.getElementById('overlay');
+            const hud = document.getElementById('hud');
+            const hint = document.getElementById('controls-hint');
 
-            controls.addEventListener('lock', () => {
-                instructions.style.opacity = '0';
-                setTimeout(() => instructions.style.display = 'none', 500);
-            });
+            const startGame = () => controls.lock();
 
-            // Fallback: click anywhere to lock pointer
+            overlay.addEventListener('click', startGame);
             document.body.addEventListener('click', () => {
                 if (!controls.isLocked) controls.lock();
             });
 
+            controls.addEventListener('lock', () => {
+                overlay.classList.add('hidden');
+                hud.classList.remove('hidden');
+                hint.classList.remove('hidden');
+            });
             controls.addEventListener('unlock', () => {
-                instructions.style.display = 'block';
-                instructions.style.opacity = '1';
+                overlay.classList.remove('hidden');
+                hud.classList.add('hidden');
+                hint.classList.add('hidden');
             });
 
             // Keyboard
@@ -354,6 +447,7 @@
                     case 'KeyD': keys.right = true; break;
                     case 'ShiftLeft': case 'ShiftRight': keys.sprint = true; break;
                     case 'Space': if (canJump) velocity.y = CONFIG.jumpVelocity; break;
+                    case 'Escape': controls.unlock(); break;
                 }
             }
             function onKeyUp(e) {
@@ -373,7 +467,7 @@
 
             // Loading done
             document.getElementById('loading').style.opacity = '0';
-            setTimeout(() => document.getElementById('loading').remove(), 500);
+            setTimeout(() => document.getElementById('loading').remove(), 400);
 
             clock = new THREE.Clock();
             animate();
@@ -385,81 +479,90 @@
             renderer.setSize(window.innerWidth, window.innerHeight);
         }
 
-        function checkTreeCollision(x, z) {
-            for (const c of treeColliders) {
-                if (x >= c.box.min.x && x <= c.box.max.x &&
-                    z >= c.box.min.z && z <= c.box.max.z) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        let frameCount = 0, lastTime = 0;
+        // ============================================================================
+        // Animation loop — movement + collision + gravity
+        // ============================================================================
+        let frames = 0, lastFpsTime = 0;
         function animate() {
             requestAnimationFrame(animate);
 
-            const delta = clock.getDelta();
-            frameCount++;
+            const delta = Math.min(clock.getDelta(), 0.1); // cap delta to prevent tunneling
+            frames++;
             const now = performance.now();
-            if (now - lastTime >= 1000) {
-                document.getElementById('stats').textContent =
-                    `FPS: ${frameCount} | Pos: ${camera.position.x.toFixed(1)}, ${camera.position.y.toFixed(1)}, ${camera.position.z.toFixed(1)}`;
-                frameCount = 0;
-                lastTime = now;
+            if (now - lastFpsTime >= 1000) {
+                document.getElementById('hud').textContent =
+                    `FPS: ${frames} | Pos: ${camera.position.x.toFixed(1)}, ${camera.position.y.toFixed(1)}, ${camera.position.z.toFixed(1)}`;
+                frames = 0;
+                lastFpsTime = now;
             }
 
             if (controls.isLocked) {
                 const speed = keys.sprint ? CONFIG.sprintSpeed : CONFIG.moveSpeed;
 
-                moveDirection.set(0, 0, 0);
-                if (keys.forward) moveDirection.z -= 1;
-                if (keys.backward) moveDirection.z += 1;
-                if (keys.left) moveDirection.x -= 1;
-                if (keys.right) moveDirection.x += 1;
-                moveDirection.normalize();
+                // Movement direction in camera-local space (horizontal only)
+                moveDir.set(0, 0, 0);
+                if (keys.forward) moveDir.z -= 1;
+                if (keys.backward) moveDir.z += 1;
+                if (keys.left) moveDir.x -= 1;
+                if (keys.right) moveDir.x += 1;
+                if (moveDir.lengthSq() > 0) moveDir.normalize();
 
+                // Flatten camera orientation to horizontal plane
                 const camEuler = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
                 camEuler.x = 0; camEuler.z = 0;
-                const camDir = new THREE.Vector3(0, 0, -1).applyEuler(camEuler).normalize();
+                const camForward = new THREE.Vector3(0, 0, -1).applyEuler(camEuler).normalize();
                 const camRight = new THREE.Vector3(1, 0, 0).applyEuler(camEuler).normalize();
 
-                const moveX = camDir.x * moveDirection.z + camRight.x * moveDirection.x;
-                const moveZ = camDir.z * moveDirection.z + camRight.z * moveDirection.x;
+                const moveX = camForward.x * moveDir.z + camRight.x * moveDir.x;
+                const moveZ = camForward.z * moveDir.z + camRight.z * moveDir.x;
 
-                const newX = playerBody.position.x + moveX * speed * delta;
-                const newZ = playerBody.position.z + moveZ * speed * delta;
-
-                const terrainH = getHeight(newX, newZ);
-                const treeHit = checkTreeCollision(newX, newZ);
-
-                if (!treeHit) {
-                    playerBody.position.x = newX;
-                    playerBody.position.z = newZ;
+                // ---- Collision: slide along walls (axis-separated) ----
+                // Try X movement
+                const nextX = playerPos.x + moveX * speed * delta;
+                if (!checkTreeCollision(nextX, playerPos.z, CONFIG.playerRadius)) {
+                    playerPos.x = nextX;
                 }
 
-                velocity.y -= CONFIG.gravity * delta;
-                let targetY = terrainH + CONFIG.playerHeight;
+                // Try Z movement (independent of X result, allows sliding)
+                const nextZ = playerPos.z + moveZ * speed * delta;
+                if (!checkTreeCollision(playerPos.x, nextZ, CONFIG.playerRadius)) {
+                    playerPos.z = nextZ;
+                }
 
-                if (playerBody.position.y + velocity.y * delta > targetY) {
-                    playerBody.position.y = targetY;
+                // Keep within terrain bounds
+                const halfWorld = (CONFIG.terrainSize / 2) * CONFIG.terrainScale;
+                const r = CONFIG.playerRadius;
+                playerPos.x = Math.max(-halfWorld + r, Math.min(halfWorld - r, playerPos.x));
+                playerPos.z = Math.max(-halfWorld + r, Math.min(halfWorld - r, playerPos.z));
+
+                // ---- Gravity + ground ----
+                velocity.y -= CONFIG.gravity * delta;
+                const terrainH = getHeight(playerPos.x, playerPos.z);
+                const targetY = terrainH + CONFIG.playerHeight;
+
+                if (playerPos.y + velocity.y * delta > targetY) {
+                    playerPos.y = targetY;
                     velocity.y = 0;
                     canJump = true;
                 } else {
-                    playerBody.position.y += velocity.y * delta;
+                    playerPos.y += velocity.y * delta;
                     canJump = false;
                 }
 
-                camera.position.copy(playerBody.position);
+                // Sync camera to player
+                camera.position.copy(playerPos);
             }
 
             renderer.render(scene, camera);
         }
 
+        // ============================================================================
+        // Renderer
+        // ============================================================================
         renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.enabled = false;
         document.body.appendChild(renderer.domElement);
 
         init();
