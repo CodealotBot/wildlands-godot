@@ -135,28 +135,32 @@
     <script type="module">
         import * as THREE from 'three';
         import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
         // ============================================================================
         // CONFIGURATION — all tunable values in one place
         // ============================================================================
         const CONFIG = {
-            // Terrain
-            terrainSize: 128,      // quads per side (129x129 vertices)
-            terrainScale: 7,       // world units per quad (~900x900 world)
-            heightScale: 13,       // vertical multiplier
-            viewDistance: 700,
+            // Terrain — larger, smoother mountains
+            terrainSize: 256,      // quads per side (~2048x2048 world)
+            terrainScale: 8,       // world units per quad
+            heightScale: 20,       // vertical multiplier
+            viewDistance: 1200,
             fogColor: 0x87ceeb,
             // Player
-            moveSpeed: 6.5,
-            sprintSpeed: 13,
-            jumpVelocity: 9.5,
-            gravity: 36,
+            moveSpeed: 7,
+            sprintSpeed: 14,
+            jumpVelocity: 10,
+            gravity: 34,
             playerHeight: 1.7,
             playerRadius: 0.34,
             // Trees
-            treeCount: 45,
-            treeMinDist: 8,
-            treeMinPlayerDist: 16,
+            treeCount: 60,
+            treeMinDist: 10,
+            treeMinPlayerDist: 20,
+            // Clouds
+            cloudCount: 40,
+            cloudHeight: 200,
         };
 
         // ============================================================================
@@ -183,7 +187,7 @@
             wrap(v) { return ((v % this.size) + this.size) % this.size; }
             idx(x, y) { return this.wrap(y) * this.size + this.wrap(x); }
             get(x, y) {
-                const scale = 0.04;
+                const scale = 0.03;
                 const gx = Math.floor(x * scale);
                 const gy = Math.floor(y * scale);
                 const dx = (x * scale) - gx;
@@ -203,59 +207,78 @@
         const NOISE = new SimpleNoise(42);
 
         // ============================================================================
-        // Terrain height — layered noise + carved rivers
+        // Fractal Brownian Motion — smoother, bigger mountains
+        // ============================================================================
+        function fbm(x, z, octaves = 5) {
+            let total = 0;
+            let frequency = 0.008;
+            let amplitude = 1.0;
+            let maxValue = 0;
+            for (let i = 0; i < octaves; i++) {
+                total += NOISE.get(x * frequency, z * frequency) * amplitude;
+                maxValue += amplitude;
+                amplitude *= 0.5;
+                frequency *= 2.0;
+            }
+            return total / maxValue;
+        }
+
+        // ============================================================================
+        // Terrain height — layered noise + carved rivers, smoother mountains
         // ============================================================================
         function getHeight(x, z) {
-            const n1 = NOISE.get(x * 3, z * 3) * 2 - 1;
-            const n2 = NOISE.get(x * 12, z * 12) * 2 - 1;
-            let h = n1 * CONFIG.heightScale * 0.6 + n2 * 2.5;
+            const n = fbm(x, z, 5);
+            let h = n * CONFIG.heightScale * 0.8;
+
+            const n2 = NOISE.get(x * 0.15, z * 0.15) * 2 - 1;
+            h += n2 * 2.0;
 
             const half = CONFIG.terrainSize / 2;
             const scale = CONFIG.terrainScale;
-            const wx = x / scale;   // world-space x (matches vertex positions)
-            const wz = z / scale;   // world-space z
+            const wx = x / scale;
+            const wz = z / scale;
 
-            // River A — sinuous curve across the map
-            const riverA = Math.abs((wz - half) - Math.sin(wx * 0.08) * 4);
-            if (riverA < 2.2) h -= (2.2 - riverA) * 2.5;
+            const riverA = Math.abs((wz - half) - Math.sin(wx * 0.05) * 6);
+            if (riverA < 2.5) h -= (2.5 - riverA) * 3.0;
 
-            // River B — crossing curve
-            const riverB = Math.abs((wx - half) + Math.cos(wz * 0.08) * 3);
-            if (riverB < 1.8) h -= (1.8 - riverB) * 3;
+            const riverB = Math.abs((wx - half) + Math.cos(wz * 0.05) * 5);
+            if (riverB < 2.0) h -= (2.0 - riverB) * 3.5;
 
             return Math.max(h, 0);
         }
 
         // ============================================================================
-        // Terrain color by height — vibrant, designed to show through lighting
+        // Terrain color by height — natural earth tones, subtle transitions
         // ============================================================================
         function heightToColor(h) {
-            if (h < 0.4)  return new THREE.Color(0x0e2a8c); // deep water
-            if (h < 1.0)  return new THREE.Color(0x2563eb); // shallow water
-            if (h < 1.6)  return new THREE.Color(0xfcd34d); // sand
-            if (h < 2.6)  return new THREE.Color(0x16a34a); // grass
-            if (h < 4.5)  return new THREE.Color(0x92400e); // dirt
-            if (h < 8.0)  return new THREE.Color(0x4b5563); // rock
-            return new THREE.Color(0xffffff);                // snow
+            if (h < 0.4)  return new THREE.Color(0x1a3a5c); // deep water
+            if (h < 0.9)  return new THREE.Color(0x2d6a8f); // shallow water
+            if (h < 1.5)  return new THREE.Color(0xc8b48a); // sand
+            if (h < 2.4)  return new THREE.Color(0x5c8a5c); // grass
+            if (h < 4.0)  return new THREE.Color(0x8a6a4a); // dirt
+            if (h < 7.0)  return new THREE.Color(0x7a7a70); // rock
+            return new THREE.Color(0xdcdcd0);                // snow
         }
 
         // ============================================================================
         // Globals
         // ============================================================================
         let scene, camera, renderer, controls, clock;
-        let playerPos = new THREE.Vector3(0, CONFIG.playerHeight + 3, 0);
+        let playerPos = new THREE.Vector3(0, CONFIG.playerHeight + 5, 0);
         let velocity = new THREE.Vector3();
         let canJump = false;
         let keys = { forward: false, backward: false, left: false, right: false, sprint: false };
         let moveDir = new THREE.Vector3();
-        let treeBoxes = []; // array of { min: Vector2, max: Vector2, mesh: Object3D }
+        let treeBoxes = [];
         let terrainMesh;
+        let cloudMeshes = [];
+        let gltfTreeReady = false;
+        let gltfTreeScene = null;
 
         // ============================================================================
         // Circle-vs-AABB collision: returns true if circle (cx, cz) radius r hits box
         // ============================================================================
         function circleHitsBox(cx, cz, r, box) {
-            // Clamp circle center to box extents
             const closestX = Math.max(box.min.x, Math.min(cx, box.max.x));
             const closestZ = Math.max(box.min.z, Math.min(cz, box.max.z));
             const dx = cx - closestX;
@@ -271,25 +294,73 @@
         }
 
         // ============================================================================
+        // Procedural tree builder (guaranteed to work)
+        // ============================================================================
+        function buildProceduralTree(type, rx, rz, h) {
+            const trunkH = [5, 4, 5, 5.5][type];
+            const trunkR = [0.28, 0.38, 0.22, 0.24][type];
+
+            const tree = new THREE.Group();
+
+            const trunkGeo = new THREE.CylinderGeometry(trunkR * 0.9, trunkR * 1.1, trunkH, 12);
+            const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3e2723, roughness: 0.9 });
+            const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+            trunk.position.y = trunkH / 2;
+            trunk.castShadow = true;
+            trunk.receiveShadow = true;
+            tree.add(trunk);
+
+            const foliageCount = type === 1 ? 3 : type === 3 ? 5 : 4;
+            for (let j = 0; j < foliageCount; j++) {
+                const fScale = 1 - j * 0.22;
+                const fGeo = new THREE.ConeGeometry(trunkR * 3.5 * fScale, trunkH * 0.55 * fScale, 12);
+                const fMat = new THREE.MeshStandardMaterial({
+                    color: new THREE.Color(0.10 + j * 0.06, 0.30 + j * 0.08, 0.10 + j * 0.06),
+                    roughness: 0.95,
+                });
+                const foliage = new THREE.Mesh(fGeo, fMat);
+                foliage.position.y = trunkH * 0.55 + j * trunkH * 0.32;
+                foliage.castShadow = true;
+                tree.add(foliage);
+            }
+
+            tree.position.set(rx, h + trunkH / 2, rz);
+            const scaleVar = 0.85 + Math.random() * 0.3;
+            tree.scale.setScalar(scaleVar);
+            tree.updateMatrixWorld();
+
+            return tree;
+        }
+
+        // ============================================================================
         // Init
         // ============================================================================
         function init() {
             // Scene
             scene = new THREE.Scene();
             scene.background = new THREE.Color(CONFIG.fogColor);
-            scene.fog = new THREE.Fog(CONFIG.fogColor, 60, CONFIG.viewDistance);
+            scene.fog = new THREE.Fog(CONFIG.fogColor, 100, CONFIG.viewDistance);
 
             // Camera
             camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, CONFIG.viewDistance);
             camera.position.copy(playerPos);
 
-            // Lights — tuned so vertex colors remain vivid
-            const ambient = new THREE.AmbientLight(0xffffff, 0.55);
+            // Lights — tuned so colors stay visible
+            const ambient = new THREE.AmbientLight(0xffffff, 0.5);
             scene.add(ambient);
 
-            const sun = new THREE.DirectionalLight(0xffffff, 0.85);
-            sun.position.set(40, 60, 25);
-            sun.castShadow = false;
+            const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+            sun.position.set(60, 100, 40);
+            sun.castShadow = true;
+            sun.shadow.mapSize.width = 2048;
+            sun.shadow.mapSize.height = 2048;
+            sun.shadow.camera.near = 0.5;
+            sun.shadow.camera.far = 500;
+            sun.shadow.camera.left = -200;
+            sun.shadow.camera.right = 200;
+            sun.shadow.camera.top = 200;
+            sun.shadow.camera.bottom = -200;
+            sun.shadow.bias = -0.0005;
             scene.add(sun);
 
             // ========================================================================
@@ -323,20 +394,42 @@
 
             const material = new THREE.MeshStandardMaterial({
                 vertexColors: true,
-                roughness: 0.8,
+                roughness: 0.85,
                 metalness: 0.0,
             });
             terrainMesh = new THREE.Mesh(geometry, material);
             terrainMesh.receiveShadow = true;
             scene.add(terrainMesh);
 
-            // Grid helper for terrain reference (subtle)
             const grid = new THREE.GridHelper(gs * scale, gs, 0x3a4a5a, 0x1a252f);
             grid.position.y = 0.02;
             scene.add(grid);
 
             // ========================================================================
-            // Trees — with proper collision boxes (X/Z plane, player-radius aware)
+            // Load Sculta GLTF tree (realistic oak)
+            // ========================================================================
+            const loader = new GLTFLoader();
+            loader.load(
+                'assets/models/realistic_oak.glb',
+                (gltf) => {
+                    gltfTreeScene = gltf.scene;
+                    gltfTreeScene.traverse((child) => {
+                        if (child.isMesh) {
+                            child.castShadow = true;
+                            child.receiveShadow = true;
+                        }
+                    });
+                    gltfTreeReady = true;
+                    console.log('Sculta GLTF tree loaded');
+                },
+                undefined,
+                (err) => {
+                    console.warn('Failed to load Sculta GLTF tree, using procedural fallback:', err);
+                }
+            );
+
+            // ========================================================================
+            // Trees — procedural + Sculta GLTF
             // ========================================================================
             const treeGroup = new THREE.Group();
             scene.add(treeGroup);
@@ -363,52 +456,54 @@
                 if (tooClose) continue;
 
                 const h = getHeight(rx, rz);
-                if (h < 1.2) continue; // don't place in water
+                if (h < 1.2) continue;
 
+                let tree;
                 const type = Math.floor(Math.random() * 4);
-                const trunkH = [5, 4, 5, 5.5][type];
-                const trunkR = [0.28, 0.38, 0.22, 0.24][type];
 
-                const tree = new THREE.Group();
-
-                // Trunk
-                const trunkGeo = new THREE.CylinderGeometry(trunkR * 0.9, trunkR * 1.1, trunkH, 12);
-                const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-                trunk.position.y = trunkH / 2;
-                trunk.castShadow = true;
-                trunk.receiveShadow = true;
-                tree.add(trunk);
-
-                // Foliage layers
-                const foliageCount = type === 1 ? 3 : type === 3 ? 5 : 4;
-                for (let j = 0; j < foliageCount; j++) {
-                    const fScale = 1 - j * 0.22;
-                    const fGeo = new THREE.ConeGeometry(trunkR * 3.5 * fScale, trunkH * 0.55 * fScale, 12);
-                    const fMat = new THREE.MeshStandardMaterial({
-                        color: new THREE.Color(0.10 + j * 0.06, 0.30 + j * 0.08, 0.10 + j * 0.06),
-                        roughness: 0.95,
-                    });
-                    const foliage = new THREE.Mesh(fGeo, fMat);
-                    foliage.position.y = trunkH * 0.55 + j * trunkH * 0.32;
-                    foliage.castShadow = true;
-                    tree.add(foliage);
+                if (gltfTreeReady && i % 5 === 0) {
+                    tree = gltfTreeScene.clone();
+                    tree.scale.setScalar(0.6 + Math.random() * 0.3);
+                    tree.position.set(rx, h + 1.0, rz);
+                    tree.updateMatrixWorld();
+                } else {
+                    tree = buildProceduralTree(type, rx, rz, h);
                 }
 
-                tree.position.set(rx, h + trunkH / 2, rz);
-                const scaleVar = 0.85 + Math.random() * 0.3;
-                tree.scale.setScalar(scaleVar);
-                tree.updateMatrixWorld(); // ensure world matrix is current for box calc
-
-                // Collision box in X/Z plane — slightly inset from visual for forgiving play
                 const box = new THREE.Box3().setFromObject(tree);
-                box.expandByScalar(-0.12);
+                box.expandByScalar(-0.15);
                 treeBoxes.push({
-                    box: new THREE.Box2(box.min, box.max), // X/Z only
+                    box: new THREE.Box2(box.min, box.max),
                     mesh: tree,
                 });
 
                 treeGroup.add(tree);
                 placed.push({ x: rx, z: rz });
+            }
+
+            // ========================================================================
+            // Clouds — simple procedural cloud layer
+            // ========================================================================
+            const cloudGroup = new THREE.Group();
+            scene.add(cloudGroup);
+
+            const cloudGeo = new THREE.SphereGeometry(1, 16, 16);
+            const cloudMat = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.7,
+                roughness: 1.0,
+            });
+
+            for (let i = 0; i < CONFIG.cloudCount; i++) {
+                const cx = (Math.random() - 0.5) * gs * scale * 0.8;
+                const cz = (Math.random() - 0.5) * gs * scale * 0.8;
+                const s = 8 + Math.random() * 20;
+                const cloud = new THREE.Mesh(cloudGeo, cloudMat);
+                cloud.position.set(cx, CONFIG.cloudHeight, cz);
+                cloud.scale.set(s, s * 0.4, s);
+                cloudGroup.add(cloud);
+                cloudMeshes.push(cloud);
             }
 
             // ========================================================================
@@ -438,7 +533,6 @@
                 hint.classList.add('hidden');
             });
 
-            // Keyboard
             function onKeyDown(e) {
                 switch (e.code) {
                     case 'KeyW': keys.forward = true; break;
@@ -462,10 +556,8 @@
             window.addEventListener('keydown', onKeyDown);
             window.addEventListener('keyup', onKeyUp);
 
-            // Resize
             window.addEventListener('resize', onWindowResize);
 
-            // Loading done
             document.getElementById('loading').style.opacity = '0';
             setTimeout(() => document.getElementById('loading').remove(), 400);
 
@@ -480,13 +572,14 @@
         }
 
         // ============================================================================
-        // Animation loop — movement + collision + gravity
+        // Animation loop — movement + collision + gravity + clouds
         // ============================================================================
         let frames = 0, lastFpsTime = 0;
+        let cloudOffset = 0;
         function animate() {
             requestAnimationFrame(animate);
 
-            const delta = Math.min(clock.getDelta(), 0.1); // cap delta to prevent tunneling
+            const delta = Math.min(clock.getDelta(), 0.1);
             frames++;
             const now = performance.now();
             if (now - lastFpsTime >= 1000) {
@@ -496,10 +589,14 @@
                 lastFpsTime = now;
             }
 
+            cloudOffset += delta * 2;
+            for (const cloud of cloudMeshes) {
+                cloud.position.x += Math.sin(cloudOffset + cloud.position.z * 0.01) * 0.5 * delta;
+            }
+
             if (controls.isLocked) {
                 const speed = keys.sprint ? CONFIG.sprintSpeed : CONFIG.moveSpeed;
 
-                // Movement direction in camera-local space (horizontal only)
                 moveDir.set(0, 0, 0);
                 if (keys.forward) moveDir.z -= 1;
                 if (keys.backward) moveDir.z += 1;
@@ -507,7 +604,6 @@
                 if (keys.right) moveDir.x += 1;
                 if (moveDir.lengthSq() > 0) moveDir.normalize();
 
-                // Flatten camera orientation to horizontal plane
                 const camEuler = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
                 camEuler.x = 0; camEuler.z = 0;
                 const camForward = new THREE.Vector3(0, 0, -1).applyEuler(camEuler).normalize();
@@ -517,19 +613,16 @@
                 const moveZ = camForward.z * moveDir.z + camRight.z * moveDir.x;
 
                 // ---- Collision: slide along walls (axis-separated) ----
-                // Try X movement
                 const nextX = playerPos.x + moveX * speed * delta;
                 if (!checkTreeCollision(nextX, playerPos.z, CONFIG.playerRadius)) {
                     playerPos.x = nextX;
                 }
 
-                // Try Z movement (independent of X result, allows sliding)
                 const nextZ = playerPos.z + moveZ * speed * delta;
                 if (!checkTreeCollision(playerPos.x, nextZ, CONFIG.playerRadius)) {
                     playerPos.z = nextZ;
                 }
 
-                // Keep within terrain bounds
                 const halfWorld = (CONFIG.terrainSize / 2) * CONFIG.terrainScale;
                 const r = CONFIG.playerRadius;
                 playerPos.x = Math.max(-halfWorld + r, Math.min(halfWorld - r, playerPos.x));
@@ -549,7 +642,6 @@
                     canJump = false;
                 }
 
-                // Sync camera to player
                 camera.position.copy(playerPos);
             }
 
@@ -562,7 +654,8 @@
         renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.shadowMap.enabled = false;
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         document.body.appendChild(renderer.domElement);
 
         init();

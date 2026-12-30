@@ -1,0 +1,30 @@
+# Realistic oak tree model - Sculta pipe dialect
+# Z-up units (meters), exported to .glb for Godot/Three.js
+
+# Main trunk - sturdy, slightly tapered
+trunk = cyl(0.45, 6.0, segs=24, axis=z) | mat("oak_bark", color=(0.38, 0.28, 0.20, 1.0), metallic=0.05, roughness=0.95)
+
+# Trunk taper at top
+trunk_top = cone(0.45, 0.25, 1.5, segs=24) | mat("oak_bark", color=(0.38, 0.28, 0.20, 1.0), metallic=0.05, roughness=0.95)
+
+# Major branches spreading from trunk
+branch_1 = cyl(0.25, 3.0, segs=16, axis=z) | mat("oak_bark", color=(0.38, 0.28, 0.20, 1.0), metallic=0.05, roughness=0.95)
+branch_2 = cyl(0.22, 2.8, segs=16, axis=z) | mat("oak_bark", color=(0.38, 0.28, 0.20, 1.0), metallic=0.05, roughness=0.95)
+branch_3 = cyl(0.20, 2.5, segs=16, axis=z) | mat("oak_bark", color=(0.38, 0.28, 0.20, 1.0), metallic=0.05, roughness=0.95)
+
+# Canopy - multiple overlapping spheres for realistic shape
+canopy_main = sphere(4.5, segs=24, rings=12) | mat("oak_leaves", color=(0.18, 0.40, 0.18, 1.0), metallic=0.0, roughness=0.95)
+canopy_top = sphere(3.2, segs=20, rings=10) | mat("oak_leaves", color=(0.20, 0.44, 0.20, 1.0), metallic=0.0, roughness=0.95)
+canopy_side_l = sphere(2.8, segs=18, rings=10) | mat("oak_leaves", color=(0.22, 0.46, 0.22, 1.0), metallic=0.0, roughness=0.95)
+canopy_side_r = sphere(2.8, segs=18, rings=10) | mat("oak_leaves", color=(0.22, 0.46, 0.22, 1.0), metallic=0.0, roughness=0.95)
+canopy_back = sphere(3.0, segs=18, rings=10) | mat("oak_leaves", color=(0.16, 0.38, 0.16, 1.0), metallic=0.0, roughness=0.95)
+
+oak = trunk | add(trunk_top, at=[0,0,6.0])
+      | add(branch_1, at=[0,0,3.5])
+      | add(branch_2, at=[0,0,4.2])
+      | add(branch_3, at=[0,0,4.8])
+      | add(canopy_main, at=[0,0,7.5])
+      | add(canopy_top, at=[0,0,10.2])
+      | add(canopy_side_l, at=[-3.2,0,7.8])
+      | add(canopy_side_r, at=[3.2,0,8.0])
+      | add(canopy_back, at=[0,-2.8,8.2])
