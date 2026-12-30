@@ -82,6 +82,21 @@
         }
         #controls-hint.hidden { display: none; }
 
+        /* Debug console overlay — bottom left, shows debug prints */
+        #debug-console {
+            position: absolute; bottom: 60px; left: 10px;
+            color: #4fc3f7; font-family: monospace; font-size: 0.75rem;
+            background: rgba(0, 0, 0, 0.7); padding: 8px 12px;
+            border-radius: 6px; border: 1px solid rgba(79, 195, 247, 0.3);
+            pointer-events: none; max-height: 200px; overflow-y: auto;
+            line-height: 1.4;
+        }
+        #debug-console .entry { margin-bottom: 4px; }
+        #debug-console .entry.ground { color: #22c55e; }
+        #debug-console .entry.jump { color: #fcd34d; }
+        #debug-console .entry.collision { color: #ef4444; }
+        #debug-console .entry.info { color: #94a3b8; }
+
         /* Loading */
         #loading {
             position: absolute; top: 0; left: 0;
@@ -122,6 +137,7 @@
     <div id="hud">FPS: 0 | Pos: 0, 0, 0</div>
     <div id="controls-hint">WASD Move &nbsp; Shift Sprint &nbsp; Space Jump &nbsp; Mouse Look &nbsp; Esc Pause</div>
     <div id="crosshair"></div>
+    <div id="debug-console"></div>
 
     <script type="importmap">
         {
@@ -161,6 +177,30 @@
             // Clouds
             cloudCount: 40,
             cloudHeight: 200,
+        };
+
+        // ============================================================================
+        // Debug console — prints feature checks so you can verify they work
+        // ============================================================================
+        const DEBUG = {
+            entries: [],
+            maxEntries: 30,
+            log(msg, type = 'info') {
+                const entry = { msg, type, time: Date.now() };
+                this.entries.push(entry);
+                if (this.entries.length > this.maxEntries) this.entries.shift();
+                this.render();
+                console.log(`[Wildlands] ${msg}`);
+            },
+            render() {
+                const el = document.getElementById('debug-console');
+                if (!el) return;
+                el.innerHTML = this.entries
+                    .slice()
+                    .reverse()
+                    .map(e => `<div class="entry ${e.type}">[${new Date(e.time).toLocaleTimeString()}] ${e.msg}</div>`)
+                    .join('');
+            }
         };
 
         // ============================================================================
@@ -264,7 +304,7 @@
         // Globals
         // ============================================================================
         let scene, camera, renderer, controls, clock;
-        let playerPos = new THREE.Vector3(0, CONFIG.playerHeight + 5, 0);
+        let playerPos = new THREE.Vector3(0, CONFIG.playerHeight + 20, 0); // start high so we can verify landing
         let velocity = new THREE.Vector3();
         let canJump = false;
         let keys = { forward: false, backward: false, left: false, right: false, sprint: false };
@@ -274,6 +314,8 @@
         let cloudMeshes = [];
         let gltfTreeReady = false;
         let gltfTreeScene = null;
+        let hasLoggedGround = false;
+        let treeCollisionCount = 0;
 
         // ============================================================================
         // Circle-vs-AABB collision: returns true if circle (cx, cz) radius r hits box
@@ -406,6 +448,12 @@
             scene.add(grid);
 
             // ========================================================================
+            // Debug: log starting terrain height at player spawn
+            // ========================================================================
+            const startTerrainH = getHeight(playerPos.x, playerPos.z);
+            DEBUG.log(`Spawn at (0, ${playerPos.y.toFixed(1)}, 0), terrain below = ${startTerrainH.toFixed(1)}, targetY = ${(startTerrainH + CONFIG.playerHeight).toFixed(1)}`, 'info');
+
+            // ========================================================================
             // Load Sculta GLTF tree (realistic oak)
             // ========================================================================
             const loader = new GLTFLoader();
@@ -420,11 +468,12 @@
                         }
                     });
                     gltfTreeReady = true;
-                    console.log('Sculta GLTF tree loaded');
+                    DEBUG.log('Sculta GLTF oak tree loaded successfully', 'info');
                 },
                 undefined,
                 (err) => {
-                    console.warn('Failed to load Sculta GLTF tree, using procedural fallback:', err);
+                    DEBUG.log('Sculta GLTF tree load failed, using procedural fallback', 'info');
+                    console.warn('Failed to load Sculta GLTF tree:', err);
                 }
             );
 
@@ -481,6 +530,8 @@
                 placed.push({ x: rx, z: rz });
             }
 
+            DEBUG.log(`${treeBoxes.length} trees placed with collision boxes`, 'info');
+
             // ========================================================================
             // Clouds — simple procedural cloud layer
             // ========================================================================
@@ -505,6 +556,8 @@
                 cloudGroup.add(cloud);
                 cloudMeshes.push(cloud);
             }
+
+            DEBUG.log(`${CONFIG.cloudCount} clouds placed at height ${CONFIG.cloudHeight}`, 'info');
 
             // ========================================================================
             // Controls — Pointer Lock
@@ -540,7 +593,12 @@
                     case 'KeyA': keys.left = true; break;
                     case 'KeyD': keys.right = true; break;
                     case 'ShiftLeft': case 'ShiftRight': keys.sprint = true; break;
-                    case 'Space': if (canJump) velocity.y = CONFIG.jumpVelocity; break;
+                    case 'Space':
+                        if (canJump) {
+                            velocity.y = CONFIG.jumpVelocity;
+                            DEBUG.log(`Jump! velocity.y = ${velocity.y.toFixed(1)}`, 'jump');
+                        }
+                        break;
                     case 'Escape': controls.unlock(); break;
                 }
             }
@@ -614,12 +672,22 @@
 
                 // ---- Collision: slide along walls (axis-separated) ----
                 const nextX = playerPos.x + moveX * speed * delta;
-                if (!checkTreeCollision(nextX, playerPos.z, CONFIG.playerRadius)) {
+                const hitX = checkTreeCollision(nextX, playerPos.z, CONFIG.playerRadius);
+                if (hitX) {
+                    treeCollisionCount++;
+                    DEBUG.log(`Tree collision blocked X movement at x=${playerPos.x.toFixed(1)}, z=${playerPos.z.toFixed(1)}`, 'collision');
+                }
+                if (!hitX) {
                     playerPos.x = nextX;
                 }
 
                 const nextZ = playerPos.z + moveZ * speed * delta;
-                if (!checkTreeCollision(playerPos.x, nextZ, CONFIG.playerRadius)) {
+                const hitZ = checkTreeCollision(playerPos.x, nextZ, CONFIG.playerRadius);
+                if (hitZ) {
+                    treeCollisionCount++;
+                    DEBUG.log(`Tree collision blocked Z movement at x=${playerPos.x.toFixed(1)}, z=${playerPos.z.toFixed(1)}`, 'collision');
+                }
+                if (!hitZ) {
                     playerPos.z = nextZ;
                 }
 
@@ -628,18 +696,25 @@
                 playerPos.x = Math.max(-halfWorld + r, Math.min(halfWorld - r, playerPos.x));
                 playerPos.z = Math.max(-halfWorld + r, Math.min(halfWorld - r, playerPos.z));
 
-                // ---- Gravity + ground ----
+                // ---- Gravity + ground (FIXED: check if next position hits ground) ----
                 velocity.y -= CONFIG.gravity * delta;
                 const terrainH = getHeight(playerPos.x, playerPos.z);
                 const targetY = terrainH + CONFIG.playerHeight;
+                const nextY = playerPos.y + velocity.y * delta;
 
-                if (playerPos.y + velocity.y * delta > targetY) {
+                if (nextY <= targetY) {
+                    // Would hit or pass through ground — snap to surface
                     playerPos.y = targetY;
                     velocity.y = 0;
+                    if (!hasLoggedGround) {
+                        DEBUG.log(`Ground contact at y=${playerPos.y.toFixed(1)}, terrain=${terrainH.toFixed(1)}`, 'ground');
+                        hasLoggedGround = true;
+                    }
                     canJump = true;
                 } else {
-                    playerPos.y += velocity.y * delta;
+                    playerPos.y = nextY;
                     canJump = false;
+                    hasLoggedGround = false; // allow re-logging when airborne again
                 }
 
                 camera.position.copy(playerPos);
